@@ -64,6 +64,8 @@ mark{background:#f2c94c66;color:inherit;border-radius:3px}
 .ph{padding:14px 18px;color:#fff;background:linear-gradient(135deg,#9b2948,#4f0f23)}.ph small{font-size:12px;text-transform:uppercase;letter-spacing:.08em;opacity:.85}.ph h3{margin:0;font-size:24px}
 .pb{overflow:auto;overscroll-behavior:contain}.pb .meal{font-size:16px}
 .pf{display:flex;border-top:1px solid var(--line)}.pf button{flex:1;border:0;background:none;padding:15px;color:var(--ac)}.pf .go2{font-weight:700;border-left:1px solid var(--line)}
+body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input{-webkit-user-select:text!important;user-select:text!important}
 </style></head><body>
 <main id="m"></main>
 <nav id="n"></nav>
@@ -160,7 +162,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)
 document.addEventListener('change',e=>{const c=e.target.dataset.c;if(c!==undefined)changes[c](e.target.value)});
 
 // ---- mattoni
-const row=(title,fn,{sub='',right='',cls='go'}={})=>`<button class="row ${cls}" ${on(fn)}><span>${title}${sub?`<small>${sub}<\/small>`:''}<\/span>${right?`<em>${right}<\/em>`:''}<\/button>`;
+const row=(title,fn,{sub='',right='',cls='go',hold=''}={})=>`<button class="row ${cls}" ${on(fn)} ${hold}><span>${title}${sub?`<small>${sub}<\/small>`:''}<\/span>${right?`<em>${right}<\/em>`:''}<\/button>`;
 const act=(title,fn,cls='act')=>row(title,fn,{cls});
 const list=(rows,title='')=>(title?`<h2>${title}<\/h2>`:'')+`<div class="list">${rows}<\/div>`;
 const head=(t,sub='')=>`<div class="top">${stacks[tab].length>1?`<button class="back" ${on(pop)}>‹ Indietro<\/button>`:''}<h1>${t}<\/h1>${sub?`<p class="sub">${sub}<\/p>`:''}<\/div>`;
@@ -222,7 +224,7 @@ function results(){
    const h=Object.entries(MENU[s][w][g]||{}).filter(([,v])=>v.toLowerCase().includes(t));if(!h.length)return;days++;
    for(const[k,v]of h){
     const d=dayObj(s,w,i);
-    (byMeal[k]=byMeal[k]||[]).push(`<button class="row go" ${on(()=>push('planDay',s,w,i))} ${peek({d,s,w,i})}><span>Sett. ${num(w)} · ${GN[i]}<small>${mark(v,t)}<\/small><\/span><\/button>`)
+    (byMeal[k]=byMeal[k]||[]).push(`<button class="row go" ${on(()=>push('planDay',s,w,i))} ${peek({d,title:GN[i],sub:`${SN[s]} · settimana ${num(w)}`,t,open:()=>push('planDay',s,w,i)})}><span>Sett. ${num(w)} · ${GN[i]}<small>${mark(v,t)}<\/small><\/span><\/button>`)
    }
   });
   if(!days)continue;tot+=days;
@@ -237,10 +239,10 @@ function watchGroups(){
 }
 // ---- anteprima tenendo premuto un giorno
 function closePeek(){const p=document.getElementById('peek');if(p)p.remove()}
-function showPeek({d,s,w,i}){
- closePeek();const t=q.trim().toLowerCase();
+function showPeek({d,title,sub,t,open}){
+ closePeek();
  const p=document.createElement('div');p.id='peek';
- p.innerHTML=`<div class="box"><div class="ph"><small>${SN[s]} · settimana ${num(w)}<\/small><h3>${GN[i]}<\/h3><\/div><div class="pb">${Object.entries(d.menu).map(([k,v])=>`<div class="row meal"><span><b>${E[k]||''} ${ML[k]||k}<\/b>${mark(v,t)}<\/span><\/div>`).join('')}<\/div><div class="pf"><button ${on(closePeek)}>Chiudi<\/button><button class="go2" ${on(()=>push('planDay',s,w,i))}>Apri il giorno<\/button><\/div><\/div>`;
+ p.innerHTML=`<div class="box"><div class="ph"><small>${esc(sub)}<\/small><h3>${title}<\/h3><\/div><div class="pb">${Object.entries(d.menu).map(([k,v])=>`<div class="row meal"><span><b>${E[k]||''} ${ML[k]||k}<\/b>${mark(v,t)}<\/span><\/div>`).join('')}<\/div><div class="pf"><button ${on(closePeek)}>Chiudi<\/button><button class="go2" ${on(open)}>Apri il giorno<\/button><\/div><\/div>`;
  p.onclick=e=>{if(e.target===p)closePeek()};
  document.body.appendChild(p);
  p.firstChild.animate([{transform:'scale(.9)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:calm?1:160,easing:'ease-out'})
@@ -251,6 +253,7 @@ document.addEventListener('pointerdown',e=>{stopHold();held=false;const b=e.targ
 document.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-hx,e.clientY-hy)>10)stopHold()});
 for(const e of ['pointerup','pointercancel','scroll'])document.addEventListener(e,stopHold,{passive:true});
 document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-p],#peek'))e.preventDefault()});
+document.addEventListener('selectstart',e=>{if(!e.target.closest('input'))e.preventDefault()});
 // il rilascio dopo la pressione lunga non deve aprire né chiudere nulla
 document.addEventListener('touchend',e=>{if(held){held=false;e.preventDefault()}},{passive:false});
 document.addEventListener('click',e=>{if(held){held=false;e.stopPropagation();e.preventDefault()}},true);
@@ -275,7 +278,7 @@ stagioni(){
 weeks(s){return head(SN[s])+list(Object.keys(MENU[s]).map(w=>row('Settimana '+num(w),()=>push('planWeek',s,w))).join(''))},
 planWeek(s,w){
  const name=`${SN[s]} · settimana ${num(w)}`;
- return head('Settimana '+num(w),SN[s])+list(planDays(s,w).map(d=>{const i=GN.findIndex(g=>d.from.endsWith(g));return row(GN[i],()=>push('planDay',s,w,i),{sub:preview(d)})}).join(''))+
+ return head('Settimana '+num(w),SN[s])+list(planDays(s,w).map(d=>{const i=GN.findIndex(g=>d.from.endsWith(g));const open=()=>push('planDay',s,w,i);return row(GN[i],open,{sub:preview(d),hold:peek({d,title:GN[i],sub:name,open})})}).join(''))+
  list(act('Usa questa settimana',()=>openWeek(addWeek(name,G.map((g,i)=>MENU[s][w][g]?dayObj(s,w,i):null),true)))+act('Lista della spesa',()=>makeList(name,planDays(s,w))),'Azioni')
 },
 planDay(s,w,i){
@@ -293,7 +296,7 @@ mie(){
  +list(act('Copia il backup dei dati',()=>navigator.clipboard.writeText(JSON.stringify(db)).then(()=>alert('Copiato: incollalo in una nota')))+act('Ripristina da backup',()=>{const t=prompt('Incolla il backup');if(!t)return;try{const d=JSON.parse(t);if(!Array.isArray(d.weeks)||!Array.isArray(d.lists))throw 0;db=d;save();for(const k in stacks)stacks[k].length=1;render()}catch(e){alert('Backup non valido')}}),'Backup')
 },
 week(w){
- return head(esc(w.name),w.active?'Settimana in uso':'')+list(G.map((g,i)=>row(GN[i],()=>push(w.days[i]?'day':'pick',w,i),{sub:preview(w.days[i])})).join(''),'Giorni')+goalList(w)+
+ return head(esc(w.name),w.active?'Settimana in uso':'')+list(G.map((g,i)=>{const d=w.days[i],open=()=>push(d?'day':'pick',w,i);return row(GN[i],open,{sub:preview(d),hold:d?peek({d,title:GN[i],sub:w.name,open}):''})}).join(''),'Giorni')+goalList(w)+
  list((w.active?'':act('Usa questa settimana',()=>{activate(w);render()}))+act('Lista della spesa',()=>makeList('Lista - '+w.name,w.days.filter(Boolean)))+
  act('Rinomina',()=>{const n=newName(w.name);if(n){w.name=n;save();render()}})+act('Elimina settimana',()=>{if(confirm('Eliminare la settimana?')){db.weeks=db.weeks.filter(x=>x!==w);save();stacks.settimane=[['mie']];stacks.oggi=[['oggi']];render()}},'danger'),'Azioni')
 },
@@ -323,7 +326,7 @@ list(l){
  list(act('Aggiungi una voce',()=>{const t=prompt('Cosa aggiungo?');if(t&&t.trim()){l.items.push({n:t.trim(),c:'✏️ Aggiunte',ok:false});save();render()}})+act('Condividi la lista',()=>share(l))+act('Elimina lista',()=>{if(confirm('Eliminare la lista?')){db.lists=db.lists.filter(x=>x!==l);save();pop()}},'danger'),'Azioni')
 }};
 function render(){
- acts=[];changes=[];
+ acts=[];changes=[];peeks=[];
  const y=scrollY,[name,...args]=page();
  document.getElementById('m').innerHTML=pages[name](...args);
  document.getElementById('n').innerHTML=[['oggi','🏠','Oggi'],['menu','📖','Menu'],['settimane','📅','Settimane'],['spesa','🛒','Spesa']].map(([t,i,l])=>`<button class="${t===tab?'on':''}" ${on(()=>{if(tab===t)stacks[t].length=1;closePeek();tab=t;render();scrollTo(0,0)})}><span>${i}<\/span>${l}<\/button>`).join('');
