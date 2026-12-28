@@ -123,7 +123,7 @@ const nowSeason=month>=4&&month<=8?'ESTATE':month>=2&&month<=3?'PRIMAVERA':'INVE
 
 // ---- navigazione: ogni scheda ha la sua pila di pagine
 const stacks={oggi:[['oggi']],menu:[['stagioni']],settimane:[['mie']],spesa:[['liste']]};
-let tab='oggi',acts=[],changes=[],q='',pickSeason=nowSeason,genSeason=nowSeason,want={},openCat=new Set(),sel=today(),openMore=false;
+let tab='oggi',acts=[],changes=[],q='',pickSeason=nowSeason,genSeason=nowSeason,want={},openCat=new Set(),sel=today();
 // porta tra le salvate la settimana fatta nella versione a tre schede
 if(db.week){if(db.week.days.some(Boolean)&&!db.weeks.some(x=>JSON.stringify(x.days)===JSON.stringify(db.week.days))){db.weeks.forEach(x=>x.active=false);db.weeks.unshift({name:'La mia settimana',days:db.week.days,active:true})}delete db.week;save()}
 const page=()=>stacks[tab][stacks[tab].length-1];
@@ -267,9 +267,7 @@ oggi(){
  h+='<div class="days">'+GN.map((g,i)=>`<button class="${i===sel?'on':''}" ${on(()=>{sel=i;render()})}>${g.slice(0,3)}<\/button>`).join('')+'<\/div>';
  const d=w.days[sel];
  if(!d)return h+list(row(`Scegli il menu di ${GN[sel].toLowerCase()}`,()=>push('pick',w,sel)));
- const big=['pranzo','cena'].filter(k=>d.menu[k]),rest=Object.keys(d.menu).filter(k=>!big.includes(k));
- const card=k=>`<div class="row meal"><span><b>${E[k]||''} ${ML[k]||k}<\/b>${esc(d.menu[k])}<\/span><\/div>`;
- return h+list(big.map(card).join(''))+`<details class="list more" ${openMore?'open':''}><summary class="row"><span>Colazione e spuntini<\/span><em>⌄<\/em><\/summary>${rest.map(card).join('')}<\/details>`
+ return h+meals(d.menu)
 },
 stagioni(){
  return head('Menu dieta')+`<input type="search" id="q" placeholder="Cerca un ingrediente" value="${esc(q)}" autocomplete="off"><div id="r">${results()}<\/div>`+
@@ -331,7 +329,6 @@ function render(){
  document.getElementById('m').innerHTML=pages[name](...args);
  document.getElementById('n').innerHTML=[['oggi','🏠','Oggi'],['menu','📖','Menu'],['settimane','📅','Settimane'],['spesa','🛒','Spesa']].map(([t,i,l])=>`<button class="${t===tab?'on':''}" ${on(()=>{if(tab===t)stacks[t].length=1;closePeek();tab=t;render();scrollTo(0,0)})}><span>${i}<\/span>${l}<\/button>`).join('');
  document.querySelectorAll('details[data-cat]').forEach(d=>d.ontoggle=()=>d.open?openCat.add(d.dataset.cat):openCat.delete(d.dataset.cat));
- const more=document.querySelector('details.more');if(more)more.ontoggle=()=>openMore=more.open;
  const s=document.getElementById('q');if(s)s.oninput=()=>{q=s.value;document.getElementById('r').innerHTML=results();watchGroups()};
  watchGroups();
  scrollTo(0,y)
