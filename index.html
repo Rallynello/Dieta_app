@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.json">
 <title>Dieta</title>
 <style>
-:root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--tx:#111114;--mut:#6c6c72;--line:#d9d9de;--ac:#7b1e3a;--on:#fff}
-@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--mut:#a6a6ad;--line:#38383a;--ac:#f08aa3;--on:#2a0710}}
+:root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--tx:#111114;--mut:#6c6c72;--line:#d9d9de;--ac:#7b1e3a;--on:#fff;--p-musc:#9b2948;--p-fat:#f2a600;--p-h2o:#257de0;--p-rest:#a3a3ab}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--mut:#a6a6ad;--line:#38383a;--ac:#f08aa3;--on:#2a0710;--p-musc:#d9587c;--p-fat:#d28e05;--p-h2o:#338ced;--p-rest:#6e6e76}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg)}
 body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.4 -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px calc(90px + env(safe-area-inset-bottom))}
@@ -85,6 +85,11 @@ label.row span small{display:inline}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}.chart text{fill:var(--mut);font-size:11px}.chart .val{fill:var(--tx);font-size:12px}
 .base{stroke:var(--line);stroke-width:1}.line{fill:none;stroke:var(--ac);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.dot{fill:var(--ac);stroke:var(--card);stroke-width:2}.hit{fill:transparent}
 .tip{margin:4px 0 0;min-height:20px;font-size:14px;text-align:center}
+.pie{padding:14px 16px 6px}.pie svg{display:block;width:100%;max-width:270px;margin:auto}.pie path,.pie circle{stroke:var(--card);stroke-width:2;stroke-linejoin:round}.pie text{fill:var(--tx);font-size:14px;font-weight:600}
+.key{flex:none!important;width:14px;height:14px;border-radius:4px}.pb h2{margin:16px 16px 4px}.pb .row{min-height:44px;padding-block:9px}.pb .row em{color:var(--tx);white-space:nowrap}
+.swipe{position:relative;overflow:hidden;border-bottom:1px solid var(--line)}.swipe:last-child{border-bottom:0}
+.swipe>.row{position:relative;background:var(--card);border-bottom:0;touch-action:pan-y;transition:transform .2s ease-out}.swipe.drag>.row{transition:none}.swipe>.row:active{background:var(--card)}
+.del{position:absolute;right:0;top:0;bottom:0;width:96px;border:0;background:#c9302c;color:#fff;font-weight:600;visibility:hidden}.swipe.drag .del,.swipe.open .del{visibility:visible}
 .ref{display:block;color:var(--ac);font-size:13px}
 </style></head><body>
 <main id="m"></main>
@@ -167,18 +172,18 @@ function push(...p){
 }
 // torna indietro; restituisce i comandi per seguire il dito
 function goingBack(){
- const g=ghost(),gone=stacks[tab].pop();g.style.zIndex=2;render();scrollTo(0,page().y||0);
+ const g=ghost(),T=tab,gone=stacks[T].pop();g.style.zIndex=2;render();scrollTo(0,page().y||0);
  const m=main(),W=innerWidth;
  const move=dx=>{g.style.transform=`translateX(${dx}px)`;m.style.transform=`translateX(${(dx-W)*.25}px)`};
  const end=(ok,dx)=>{busy=true;
   const a=slide(g,dx,ok?W:0,220),c=slide(m,(dx-W)*.25,ok?0:-W*.25,220);
-  let done=false;const fin=()=>{if(done)return;done=true;a.cancel();c.cancel();m.style.transform='';if(!ok){stacks[tab].push(gone);render();scrollTo(0,gone.y||0)}g.remove();busy=false};a.onfinish=fin;setTimeout(fin,400)};
+  let done=false;const fin=()=>{if(done)return;done=true;a.cancel();c.cancel();m.style.transform='';if(!ok){stacks[T].push(gone);render();scrollTo(0,gone.y||0)}g.remove();busy=false};a.onfinish=fin;setTimeout(fin,400)};
  move(0);return{move,end}
 }
 function pop(){closePeek();if(busy||stacks[tab].length<2)return;goingBack().end(true,0)}
 const on=fn=>{acts.push(fn);return `data-a="${acts.length-1}"`};
 const onch=fn=>{changes.push(fn);return `data-c="${changes.length-1}"`};
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)acts[b.dataset.a]()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!busy)acts[b.dataset.a]()});
 document.addEventListener('change',e=>{const c=e.target.dataset.c;if(c!==undefined)changes[c](e.target.value)});
 
 // ---- mattoni
@@ -216,8 +221,9 @@ function items(days,snacks){
  return [...count].map(([i,x])=>({n:i.n+(x>1?` (${x} pasti)`:''),c:i.c,ok:false})).sort((a,b)=>(a.c+a.n).localeCompare(b.c+b.n))
 }
 function makeList(name,days){
- const l={name,items:items(days,!!db.snacks)};db.lists=db.lists.filter(x=>x.name!==name);db.lists.unshift(l);save();
- tab='spesa';stacks.spesa=[['liste'],['list',l]];render();scrollTo(0,0)
+ const old=db.lists.find(x=>x.name===name),show=l=>{tab='spesa';stacks.spesa=[['liste'],['list',l]];render();scrollTo(0,0)};
+ if(old&&old.items.some(x=>x.ok||x.c==='✏️ Aggiunte')&&!confirm('Hai già questa lista, con spunte o voci aggiunte. Rifarla da capo? Con Annulla apri quella che hai.'))return show(old);
+ const l={name,items:items(days,!!db.snacks)};db.lists=db.lists.filter(x=>x.name!==name);db.lists.unshift(l);save();show(l)
 }
 function generate(){
  const pool=allDays(genSeason),need=Object.entries(want).filter(([,n])=>n>0);
@@ -236,7 +242,7 @@ function generate(){
  if(miss.length)alert('Non è stato possibile accontentare tutto:\n'+miss.join('\n'))
 }
 function share(l){
- const text=l.items.filter(i=>!i.ok).map(i=>i.n.replace(/ \(.*/,'')).join('\n');
+ const text=l.items.filter(i=>!i.ok).map(i=>i.n.replace(/ \(\d+ pasti\)$/,'')).join('\n');
  if(navigator.share)navigator.share({text}).catch(()=>{});else navigator.clipboard.writeText(text).then(()=>alert('Lista copiata'))
 }
 const seasonSelect=(value,set,all)=>`<select ${onch(v=>{set(v);render()})}>${[...Object.keys(MENU),...(all?['TUTTE']:[])].map(s=>`<option value="${s}" ${s===value?'selected':''}>${SN[s]||'Tutte le stagioni'}<\/option>`).join('')}<\/select>`;
@@ -272,12 +278,12 @@ function watchGroups(){
  document.querySelectorAll('details[data-s]').forEach(d=>d.ontoggle=()=>{const k=d.dataset.s,season=d.classList.contains('season');
   if(season)d.open?shut.delete(k):shut.add(k);else d.open?opened.add(k):opened.delete(k)})
 }
-// ---- anteprima tenendo premuto un giorno
+// ---- anteprima tenendo premuto un giorno (menu) o una rilevazione (body)
 function closePeek(){const p=document.getElementById('peek');if(p)p.remove()}
-function showPeek({d,title,sub,t,open,label='Apri il giorno'}){
+function showPeek({d,body,title,sub,t,open,label='Apri il giorno'}){
  closePeek();
  const p=document.createElement('div');p.id='peek';
- p.innerHTML=`<div class="box"><div class="ph"><small>${esc(sub)}<\/small><h3>${title}<\/h3><\/div><div class="pb">${Object.entries(d.menu).map(([k,v])=>`<div class="row meal"><span><b>${E[k]||''} ${ML[k]||k}<\/b>${choices(v,t)}<\/span><\/div>`).join('')}<\/div><div class="pf"><button ${on(closePeek)}>Chiudi<\/button><button class="go2" ${on(open)}>${label}<\/button><\/div><\/div>`;
+ p.innerHTML=`<div class="box"><div class="ph"><small>${esc(sub)}<\/small><h3>${title}<\/h3><\/div><div class="pb">${body?body():Object.entries(d.menu).map(([k,v])=>`<div class="row meal"><span><b>${E[k]||''} ${ML[k]||k}<\/b>${choices(v,t)}<\/span><\/div>`).join('')}<\/div><div class="pf"><button ${on(closePeek)}>Chiudi<\/button><button class="go2" ${on(open)}>${label}<\/button><\/div><\/div>`;
  p.onclick=e=>{if(e.target===p)closePeek()};
  document.body.appendChild(p);
  p.firstChild.animate([{transform:'scale(.9)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:calm?1:160,easing:'ease-out'})
@@ -299,7 +305,7 @@ document.addEventListener('touchmove',e=>{
 document.addEventListener('wheel',e=>{if(document.getElementById('peek')&&!e.target.closest('#peek .pb'))e.preventDefault()},{passive:false});
 document.addEventListener('selectstart',e=>{if(!e.target.closest('input,textarea'))e.preventDefault()});
 // il rilascio dopo la pressione lunga non deve aprire né chiudere nulla
-document.addEventListener('touchend',e=>{if(held){held=false;e.preventDefault()}},{passive:false});
+document.addEventListener('touchend',e=>{if(held){held=false;if(e.cancelable)e.preventDefault()}},{passive:false});
 document.addEventListener('click',e=>{if(held){held=false;e.stopPropagation();e.preventDefault()}},true);
 
 // ---- diario: note del giorno, progressi e grafici (restano solo su questo telefono)
@@ -327,12 +333,45 @@ const byDate=()=>[...db.prog].sort((a,b)=>a.date.localeCompare(b.date));
 function diNote(){
  const k=Object.keys(db.notes).sort().reverse();
  if(!k.length)return '<p class="note">Qui arrivano le note che scrivi in fondo alla pagina Oggi.<\/p>';
- return list(k.map(d=>row((db.refs[d]?`<b class="ref">${esc(refText(db.refs[d]))}<\/b>`:'')+fmtDate(d),()=>push('nota',d),{sub:esc(db.notes[d])})).join(''))
+ return list(k.map(d=>`<div class="swipe"><button class="del" ${on(()=>delNota(d,render))}>Elimina<\/button>`+row((db.refs[d]?`<b class="ref">${esc(refText(db.refs[d]))}<\/b>`:'')+fmtDate(d),()=>push('nota',d),{sub:esc(db.notes[d])})+'<\/div>').join(''))+'<p class="note">Scorri una nota verso sinistra per eliminarla.<\/p>'
 }
+function delNota(d,then){if(!confirm('Eliminare la nota?'))return;delete db.notes[d];delete db.refs[d];save();then()}
 function diProg(){
  const all=byDate().reverse();
  return `<button class="primary" ${on(()=>push('addProg',null))}>Aggiungi progresso<\/button>`+
- (all.length?list(all.map(p=>row(fmtDate(p.date,{day:'numeric',month:'long',year:'numeric'}),()=>push('addProg',p),{sub:METRICS.filter(([k])=>p[k]!=null).map(([k,n,u])=>`${n} ${withUnit(p[k],u)}`).join(' · ')})).join(''),'Rilevazioni'):'<p class="note">Non hai ancora inserito misure.<\/p>')
+ (all.length?list(all.map(p=>row(fmtDate(p.date,{day:'numeric',month:'long',year:'numeric'}),()=>push('addProg',p),{sub:METRICS.filter(([k])=>p[k]!=null).map(([k,n,u])=>`${n} ${withUnit(p[k],u)}`).join(' · '),hold:peek({body:()=>pieBody(p),title:fmtDate(p.date,{day:'numeric',month:'long',year:'numeric'}),sub:'Progresso',label:'Modifica',open:()=>push('addProg',p)})})).join(''),'Rilevazioni')+'<p class="note">Tieni premuta una rilevazione per vedere il grafico a torta.<\/p>':'<p class="note">Non hai ancora inserito misure.<\/p>')
+}
+// fette del corpo in % del peso: solo parti che non si sovrappongono (l'acqua sta già dentro le altre)
+function slices(p){
+ let w=p.peso||0,fat=p.grassa;
+ if(fat==null&&w&&p.magra!=null)fat=100-p.magra/w*100;
+ if(!w&&p.magra&&fat<100)w=p.magra/(1-fat/100);
+ if(fat!=null&&(fat<0||fat>100))return{w,parts:[]};
+ const musc=w&&p.muscolare!=null?p.muscolare/w*100:null,room=100-(fat||0);
+ const F=['Massa grassa','fat',fat],useM=musc!=null&&musc<=room+.5;
+ let parts=[];
+ if(fat!=null)parts=useM?[['Massa muscolare','musc',Math.min(musc,room)],F,['Ossa e altri tessuti','rest',room-musc]]:[['Massa magra','musc',room],F];
+ else if(useM)parts=[['Massa muscolare','musc',musc],['Resto del corpo','rest',100-musc]];
+ else if(p.acqua!=null&&p.acqua<=100)parts=[['Acqua','h2o',p.acqua],['Resto del corpo','rest',100-p.acqua]];
+ return{w,parts:parts.filter(x=>x[2]>.05),clash:fat!=null&&musc!=null&&!useM}
+}
+const pct=v=>v.toLocaleString('it-IT',{maximumFractionDigits:1})+'%';
+function pieBody(p){
+ const{w,parts,clash}=slices(p),R=80,CX=135,CY=105;
+ const at=(a,r)=>[CX+r*Math.sin(a),CY-r*Math.cos(a)].map(n=>n.toFixed(2)).join(' ');
+ let a=0,h='';
+ if(parts.length){
+  const draw=parts.map(([n,c,v])=>{
+   const b=a+v/100*2*Math.PI,m=(a+b)/2,[x,y]=at(m,R+10).split(' '),sx=Math.sin(m);
+   const shape=v>99.9?`<circle cx="${CX}" cy="${CY}" r="${R}" fill="var(--p-${c})"/>`:`<path fill="var(--p-${c})" d="M${CX} ${CY}L${at(a,R)}A${R} ${R} 0 ${v>50?1:0} 1 ${at(b,R)}Z"/>`;
+   a=b;return shape+(v<4?'':`<text x="${x}" y="${(+y+5-Math.cos(m)*4).toFixed(1)}" text-anchor="${Math.abs(sx)<.25?'middle':sx>0?'start':'end'}">${pct(v)}<\/text>`)
+  }).join('');
+  h=`<div class="pie"><svg viewBox="0 0 270 210" role="img" aria-label="Composizione del corpo: ${parts.map(([n,,v])=>n+' '+pct(v)).join(', ')}">${draw}<\/svg><\/div>`+
+  parts.map(([n,c,v])=>`<div class="row"><span class="key" style="background:var(--p-${c})"><\/span><span>${n}<\/span><em>${pct(v)}${w?` · ${(v*w/100).toLocaleString('it-IT',{maximumFractionDigits:1})} kg`:''}<\/em><\/div>`).join('');
+  if(clash)h+='<p class="note">La massa muscolare non ha una fetta: sommata alla massa grassa supera il peso. Controlla i valori.<\/p>';
+  if(p.acqua!=null&&parts[0][1]!=='h2o')h+='<p class="note">L’acqua non ha una fetta perché è già dentro muscoli e altri tessuti.<\/p>'
+ }else h='<p class="note">Per il grafico a torta inserisci la massa grassa, oppure il peso con la massa magra o muscolare.<\/p>';
+ return h+'<h2>Misure inserite<\/h2>'+METRICS.filter(([k])=>p[k]!=null).map(([k,n,u])=>`<div class="row"><span>${n}<\/span><em>${withUnit(p[k],u)}<\/em><\/div>`).join('')
 }
 function chart(name,unit,pts){
  const W=340,H=150,L=10,R=10,T=24,B=22;
@@ -369,14 +408,14 @@ diario(){
 },
 nota(d){
  const r=db.refs[d];
- return head('Nota',fmtDate(d)+(r?'<br>'+esc(refText(r)):''))+noteBox(d,'Testo',false)+(r?meals(r.menu,'Menu di quel giorno'):'')+list(act('Elimina nota',()=>{if(confirm('Eliminare la nota?')){delete db.notes[d];delete db.refs[d];save();pop()}},'danger'),'Azioni')
+ return head('Nota',fmtDate(d)+(r?'<br>'+esc(refText(r)):''))+noteBox(d,'Testo',false)+(r?meals(r.menu,'Menu di quel giorno'):'')+list(act('Elimina nota',()=>delNota(d,pop),'danger'),'Azioni')
 },
 addProg(p){
  const val=k=>p&&p[k]!=null?String(p[k]).replace('.',','):'';
  const doSave=()=>{
   const date=document.getElementById('pd').value;if(!date)return alert('Scegli la data');
   const o={date};let n=0;
-  for(const[k,name]of METRICS){const s=document.getElementById('p_'+k).value.trim().replace(',','.');if(!s)continue;const x=Number(s);if(!isFinite(x)||x<0)return alert('Valore non valido: '+name);o[k]=x;n++}
+  for(const[k,name,u]of METRICS){const s=document.getElementById('p_'+k).value.trim().replace(',','.');if(!s)continue;const x=Number(s);if(!isFinite(x)||x<0)return alert('Valore non valido: '+name);if(u==='%'&&x>100)return alert(name+': la percentuale non può superare 100');o[k]=x;n++}
   if(!n)return alert('Inserisci almeno una misura');
   const other=db.prog.find(q=>q!==p&&q.date===date);
   if(other&&!confirm('C’è già una rilevazione in questa data. Sostituirla?'))return;
@@ -386,6 +425,33 @@ addProg(p){
  list(`<label class="row"><span>Data<\/span><input type="date" id="pd" value="${p?p.date:isoOf(new Date())}"><\/label>`+METRICS.map(([k,n,u])=>`<label class="row"><span>${n}${u?` <small>${u}<\/small>`:''}<\/span><input id="p_${k}" inputmode="decimal" placeholder="—" value="${val(k)}" autocomplete="off"><\/label>`).join(''))+
  `<button class="primary" ${on(doSave)}>Salva<\/button>`+(p?list(act('Elimina rilevazione',()=>{if(confirm('Eliminare la rilevazione?')){db.prog=db.prog.filter(q=>q!==p);save();pop()}},'danger'),'Azioni'):'')
 }};
+
+// ---- scorrere una nota verso sinistra mostra Elimina; un tocco altrove la richiude
+let sl=null;
+const slBase=w=>w.classList.contains('open')?-96:0;
+function slSet(w,o){w.classList.remove('drag');w.classList.toggle('open',o);w.querySelector('.row').style.transform=o?'translateX(-96px)':''}
+document.addEventListener('touchstart',e=>{
+ if(sl){slSet(sl.w,sl.base<0);sl=null}
+ const w=e.target.closest('.swipe'),o=document.querySelector('main .swipe.open');
+ if(o&&!e.target.closest('.del')){if(o!==w)slSet(o,false);if(e.target.closest('main'))held=true}
+ if(!w||busy||e.touches.length!==1||e.target.closest('.del'))return;
+ const t=e.touches[0];sl={w,x:t.clientX,y:t.clientY,base:slBase(w),pos:slBase(w),last:t.clientX,v:0,on:false}
+},{passive:true});
+document.addEventListener('touchmove',e=>{
+ const g=sl;if(!g)return;
+ const t=e.touches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;
+ if(e.touches.length>1){slSet(g.w,g.base<0);sl=null;return}
+ if(!g.on){
+  if(Math.abs(dx)<8&&Math.abs(dy)<8)return;
+  if(Math.abs(dx)<=Math.abs(dy)||(dx>0&&!g.base)){if(g.base)slSet(g.w,false);sl=null;return}
+  g.on=held=true;g.w.classList.add('drag')
+ }
+ if(e.cancelable)e.preventDefault();
+ g.v=t.clientX-g.last;g.last=t.clientX;g.pos=Math.max(-116,Math.min(0,g.base+dx));
+ g.w.querySelector('.row').style.transform=`translateX(${g.pos}px)`
+},{passive:false});
+document.addEventListener('touchend',()=>{const g=sl;sl=null;if(g)slSet(g.w,g.on&&(g.v<-5||g.v<=5&&g.pos<-48))});
+document.addEventListener('touchcancel',()=>{const g=sl;sl=null;if(g)slSet(g.w,g.base<0)});
 
 // ---- pagine
 const pages={...diaryPages,
@@ -421,12 +487,12 @@ addDay(w,d){return head('Quale giorno?',esc(w.name))+list(GN.map((g,i)=>row(g,()
 mie(){
  return head('Le mie settimane')+list(row('Crea in automatico',()=>push('auto'),{sub:'In base a ingredienti e obiettivi'})+row('Crea scegliendo giorno per giorno',()=>{const n=newName('Settimana '+(db.weeks.length+1));if(n)push('week',addWeek(n,[],false))},{sub:'Da un elenco dei menu'}),'Crea settimana')+
  (db.weeks.length?list(db.weeks.map(w=>row(esc(w.name),()=>push('week',w),{sub:w.days.filter(Boolean).length+' giorni su 7',right:w.active?'in uso':''})).join(''),'Salvate'):'<p class="note">Non hai ancora salvato settimane.<\/p>')
- +list(act('Copia il backup dei dati',()=>navigator.clipboard.writeText(JSON.stringify(db)).then(()=>alert('Copiato: incollalo in una nota')))+act('Ripristina da backup',()=>{const t=prompt('Incolla il backup');if(!t)return;try{const d=JSON.parse(t);if(!Array.isArray(d.weeks)||!Array.isArray(d.lists))throw 0;db=Object.assign({notes:{},prog:[],refs:{}},d);save();for(const k in stacks)stacks[k].length=1;render()}catch(e){alert('Backup non valido')}}),'Backup')
+ +list(act('Copia il backup dei dati',()=>navigator.clipboard.writeText(JSON.stringify(db)).then(()=>alert('Copiato: incollalo in una nota'),()=>alert('Copia non riuscita, riprova')))+act('Ripristina da backup',()=>{const t=prompt('Incolla il backup');if(!t)return;try{const d=JSON.parse(t);if(!Array.isArray(d.weeks)||!Array.isArray(d.lists)||(d.prog&&!Array.isArray(d.prog)))throw 0;for(const k of ['notes','prog','refs'])if(!d[k])delete d[k];db=Object.assign({notes:{},prog:[],refs:{}},d);save();for(const k in stacks)stacks[k].length=1;render()}catch(e){alert('Backup non valido')}}),'Backup')
 },
 week(w){
  return head(esc(w.name),w.active?'Settimana in uso':'')+list(G.map((g,i)=>{const d=w.days[i],open=()=>push(d?'day':'pick',w,i);return row(GN[i],open,{sub:preview(d),hold:d?peek({d,title:GN[i],sub:w.name,open}):''})}).join(''),'Giorni')+goalList(w)+
  list((w.active?'':act('Usa questa settimana',()=>{activate(w);render()}))+act('Lista della spesa',()=>makeList('Lista - '+w.name,w.days.filter(Boolean)))+
- act('Rinomina',()=>{const n=newName(w.name);if(n){w.name=n;save();render()}})+act('Elimina settimana',()=>{if(confirm('Eliminare la settimana?')){db.weeks=db.weeks.filter(x=>x!==w);save();stacks.settimane=[['mie']];stacks.oggi=[['oggi']];render()}},'danger'),'Azioni')
+ act('Rinomina',()=>{const n=newName(w.name);if(n){w.name=n;save();render()}})+act('Elimina settimana',()=>{if(confirm('Eliminare la settimana?')){db.weeks=db.weeks.filter(x=>x!==w);save();stacks.settimane=[['mie']];stacks.oggi=[['oggi']];if(stacks.menu.some(p=>p.includes(w)))stacks.menu.length=1;render()}},'danger'),'Azioni')
 },
 day(w,i){
  const d=w.days[i];if(!d)return pages.pick(w,i);
@@ -488,6 +554,9 @@ document.addEventListener('touchstart',e=>{
 },{passive:true,capture:true});
 // se l'app va in secondo piano a metà gesto, si annulla
 document.addEventListener('visibilitychange',()=>swEnd(false));
+// riaperta in un altro giorno: Oggi passa al giorno giusto
+let shown=isoOf(new Date());
+document.addEventListener('visibilitychange',()=>{const n=isoOf(new Date());if(document.hidden||n===shown)return;shown=n;sel=today();if(page()[0]==='oggi')render()});
 render();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
 </script>
