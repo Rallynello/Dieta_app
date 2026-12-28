@@ -73,6 +73,18 @@ html:has(#peek),html:has(#peek) body{overflow:hidden}
 .pick,.extra{display:block;font-style:normal;color:var(--mut);font-size:14px}.extra{margin-top:4px}
 .search{position:relative}.search input{padding-right:52px;-webkit-appearance:none;appearance:none}input::-webkit-search-cancel-button{display:none}
 #x{position:absolute;right:2px;top:0;bottom:0;width:48px;border:0;background:none;color:var(--mut);font-size:18px}#x[hidden]{display:none}
+textarea{display:block;width:100%;background:var(--card);border:0;border-radius:12px;padding:12px 14px;font:inherit;color:var(--tx);resize:vertical}
+textarea,textarea *{-webkit-user-select:text!important;user-select:text!important}
+.row small{white-space:normal;overflow-wrap:anywhere}
+label.row input{width:45%;flex:none;background:var(--bg);text-align:right;min-height:38px;padding:6px 10px;border-radius:8px}
+label.row input[type=date]{width:62%;-webkit-appearance:none;appearance:none}
+label.row span small{display:inline}
+.seg{display:flex;background:var(--card);border-radius:12px;padding:3px;margin:12px 0}.seg button{flex:1;border:0;background:none;border-radius:9px;padding:9px 0;font-size:15px}.seg .on{background:var(--ac);color:var(--on);font-weight:600}
+.chart{margin-top:12px;padding:14px 12px 8px}.ch{display:flex;justify-content:space-between;align-items:baseline}.ch strong{font-size:24px}
+.delta{margin:0 0 4px;color:var(--mut);font-size:14px}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}.chart text{fill:var(--mut);font-size:11px}.chart .val{fill:var(--tx);font-size:12px}
+.base{stroke:var(--line);stroke-width:1}.line{fill:none;stroke:var(--ac);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.dot{fill:var(--ac);stroke:var(--card);stroke-width:2}.hit{fill:transparent}
+.tip{margin:4px 0 0;min-height:20px;font-size:14px;text-align:center}
 </style></head><body>
 <main id="m"></main>
 <nav id="n"></nav>
@@ -114,7 +126,7 @@ function score(days){
  return GOALS.map(([n,test,min,max])=>{const c=meals.filter(s=>[...s].some(test)).length;return{n,c,min,max,ok:c>=min&&(!max||c<=max)}})
 }
 const KEY='dieta-v1';
-let db={weeks:[],lists:[]};
+let db={weeks:[],lists:[],notes:{},prog:[]};
 try{db=Object.assign(db,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Salvataggio non riuscito')}};
 const today=()=>(new Date().getDay()+6)%7;
@@ -129,7 +141,7 @@ const month=new Date().getMonth();
 const nowSeason=month>=4&&month<=8?'ESTATE':month>=2&&month<=3?'PRIMAVERA':'INVERNO';
 
 // ---- navigazione: ogni scheda ha la sua pila di pagine
-const stacks={oggi:[['oggi']],menu:[['stagioni']],settimane:[['mie']],spesa:[['liste']]};
+const stacks={oggi:[['oggi']],menu:[['stagioni']],settimane:[['mie']],spesa:[['liste']],diario:[['diario']]};
 let tab='oggi',acts=[],changes=[],q='',pickSeason=nowSeason,genSeason=nowSeason,want={},openCat=new Set(),sel=today();
 // porta tra le salvate la settimana fatta nella versione a tre schede
 if(db.week){if(db.week.days.some(Boolean)&&!db.weeks.some(x=>JSON.stringify(x.days)===JSON.stringify(db.week.days))){db.weeks.forEach(x=>x.active=false);db.weeks.unshift({name:'La mia settimana',days:db.week.days,active:true})}delete db.week;save()}
@@ -284,21 +296,98 @@ document.addEventListener('touchmove',e=>{
  if(!b||b.scrollHeight<=b.clientHeight||(down?b.scrollTop<=0:b.scrollTop+b.clientHeight>=b.scrollHeight-1))e.preventDefault()
 },{passive:false});
 document.addEventListener('wheel',e=>{if(document.getElementById('peek')&&!e.target.closest('#peek .pb'))e.preventDefault()},{passive:false});
-document.addEventListener('selectstart',e=>{if(!e.target.closest('input'))e.preventDefault()});
+document.addEventListener('selectstart',e=>{if(!e.target.closest('input,textarea'))e.preventDefault()});
 // il rilascio dopo la pressione lunga non deve aprire né chiudere nulla
 document.addEventListener('touchend',e=>{if(held){held=false;e.preventDefault()}},{passive:false});
 document.addEventListener('click',e=>{if(held){held=false;e.stopPropagation();e.preventDefault()}},true);
 
+// ---- diario: note del giorno, progressi e grafici (restano solo su questo telefono)
+const METRICS=[['peso','Peso','kg'],['grassa','Massa grassa','%'],['magra','Massa magra','kg'],['muscolare','Massa muscolare','kg'],['acqua','Acqua','%'],['viscerale','Grasso viscerale',''],['vita','Girovita','cm'],['fianchi','Fianchi','cm']];
+const isoOf=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+// data del giorno i (0 = lunedì) nella settimana in corso
+const dateOfDay=i=>{const d=new Date();d.setDate(d.getDate()-today()+i);return isoOf(d)};
+const fmtDate=(iso,o={weekday:'long',day:'numeric',month:'long',year:'numeric'})=>new Date(iso+'T12:00').toLocaleDateString('it-IT',o);
+const fmtNum=v=>v.toLocaleString('it-IT',{maximumFractionDigits:2});
+const withUnit=(v,u)=>fmtNum(v)+(u?' '+u:'');
+const setNote=(iso,text)=>{if(text.trim())db.notes[iso]=text;else delete db.notes[iso];save()};
+const noteBox=(iso,label)=>`<h2>${label}<\/h2><textarea data-note="${iso}" rows="4" placeholder="Com’è andata? Scrivi qui…">${esc(db.notes[iso]||'')}<\/textarea>`;
+document.addEventListener('input',e=>{const d=e.target.dataset.note;if(d)setNote(d,e.target.value)});
+let diTab='note';
+const byDate=()=>[...db.prog].sort((a,b)=>a.date.localeCompare(b.date));
+
+function diNote(){
+ const k=Object.keys(db.notes).sort().reverse();
+ if(!k.length)return '<p class="note">Qui arrivano le note che scrivi in fondo alla pagina Oggi.<\/p>';
+ return list(k.map(d=>row(fmtDate(d),()=>push('nota',d),{sub:esc(db.notes[d])})).join(''))
+}
+function diProg(){
+ const all=byDate().reverse();
+ return `<button class="primary" ${on(()=>push('addProg',null))}>Aggiungi progresso<\/button>`+
+ (all.length?list(all.map(p=>row(fmtDate(p.date,{day:'numeric',month:'long',year:'numeric'}),()=>push('addProg',p),{sub:METRICS.filter(([k])=>p[k]!=null).map(([k,n,u])=>`${n} ${withUnit(p[k],u)}`).join(' · ')})).join(''),'Rilevazioni'):'<p class="note">Non hai ancora inserito misure.<\/p>')
+}
+function chart(name,unit,pts){
+ const W=340,H=150,L=10,R=10,T=24,B=22;
+ const t=pts.map(p=>Date.parse(p.date+'T12:00')),v=pts.map(p=>p.v);
+ let lo=Math.min(...v),hi=Math.max(...v);const pad=(hi-lo)*.15||1;lo-=pad;hi+=pad;
+ const x=i=>t.length<2||t[t.length-1]===t[0]?W/2:L+(W-L-R)*(t[i]-t[0])/(t[t.length-1]-t[0]);
+ const y=i=>T+(H-T-B)*(1-(v[i]-lo)/(hi-lo));
+ const n=v.length,last=v[n-1],diff=last-v[0];
+ const short=i=>fmtDate(pts[i].date,{day:'numeric',month:'short',year:'2-digit'});
+ const info=i=>`${fmtDate(pts[i].date,{day:'numeric',month:'short',year:'numeric'})}: ${withUnit(v[i],unit)}`;
+ const label=i=>`<text class="val" x="${Math.min(W-R,Math.max(L,x(i)))}" y="${y(i)-9}" text-anchor="${n<2?'middle':i===0?'start':i===n-1?'end':'middle'}">${fmtNum(v[i])}<\/text>`;
+ const lab=new Set([0,n-1,v.indexOf(Math.min(...v)),v.indexOf(Math.max(...v))]);
+ return `<div class="list chart"><div class="ch"><b>${name}<\/b><strong>${withUnit(last,unit)}<\/strong><\/div>
+ <p class="delta">${n>1?`${diff>0?'+':diff<0?'−':'±'}${withUnit(Math.abs(Math.round(diff*100)/100),unit==='%'?'punti':unit)} dalla prima rilevazione`:'Serve una seconda rilevazione per vedere l’andamento'}<\/p>
+ <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${name} nel tempo">
+ <line class="base" x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}"/>
+ <polyline class="line" points="${v.map((_,i)=>x(i)+','+y(i)).join(' ')}"/>
+ ${v.map((_,i)=>`<circle class="dot" cx="${x(i)}" cy="${y(i)}" r="4.5"/><circle class="hit" cx="${x(i)}" cy="${y(i)}" r="16" data-tip="${info(i)}"/>`).join('')}
+ ${(n>6?[...lab]:v.map((_,i)=>i)).map(label).join('')}
+ <text x="${n<2?W/2:L}" y="${H-5}" text-anchor="${n<2?'middle':'start'}">${short(0)}<\/text>${n>1?`<text x="${W-R}" y="${H-5}" text-anchor="end">${short(n-1)}<\/text>`:''}
+ <\/svg><p class="tip"><\/p><\/div>`
+}
+function diGraf(){
+ const all=byDate();
+ const out=METRICS.map(([k,n,u])=>{const pts=all.filter(p=>p[k]!=null).map(p=>({date:p.date,v:p[k]}));return pts.length?chart(n,u,pts):''}).join('');
+ return out?out+'<p class="note">Tocca un punto per leggere data e valore. L’elenco completo è in Progressi.<\/p>':'<p class="note">Aggiungi un progresso per vedere i grafici.<\/p>'
+}
+document.addEventListener('click',e=>{const t=e.target.dataset&&e.target.dataset.tip;if(t)e.target.closest('.chart').querySelector('.tip').textContent=t});
+
+const diaryPages={
+diario(){
+ const tabs=[['note','Note',diNote],['prog','Progressi',diProg],['graf','Grafici',diGraf]];
+ return head('Diario')+'<div class="seg">'+tabs.map(([k,n])=>`<button class="${k===diTab?'on':''}" ${on(()=>{diTab=k;render()})}>${n}<\/button>`).join('')+'<\/div>'+tabs.find(x=>x[0]===diTab)[2]()
+},
+nota(d){
+ return head('Nota',fmtDate(d))+noteBox(d,'Testo')+list(act('Elimina nota',()=>{if(confirm('Eliminare la nota?')){delete db.notes[d];save();pop()}},'danger'),'Azioni')
+},
+addProg(p){
+ const val=k=>p&&p[k]!=null?String(p[k]).replace('.',','):'';
+ const doSave=()=>{
+  const date=document.getElementById('pd').value;if(!date)return alert('Scegli la data');
+  const o={date};let n=0;
+  for(const[k,name]of METRICS){const s=document.getElementById('p_'+k).value.trim().replace(',','.');if(!s)continue;const x=Number(s);if(!isFinite(x)||x<0)return alert('Valore non valido: '+name);o[k]=x;n++}
+  if(!n)return alert('Inserisci almeno una misura');
+  const other=db.prog.find(q=>q!==p&&q.date===date);
+  if(other&&!confirm('C’è già una rilevazione in questa data. Sostituirla?'))return;
+  db.prog=db.prog.filter(q=>q!==p&&q!==other);db.prog.push(o);save();pop()
+ };
+ return head(p?'Modifica progresso':'Nuovo progresso','Compila solo quello che hai misurato.')+
+ list(`<label class="row"><span>Data<\/span><input type="date" id="pd" value="${p?p.date:isoOf(new Date())}"><\/label>`+METRICS.map(([k,n,u])=>`<label class="row"><span>${n}${u?` <small>${u}<\/small>`:''}<\/span><input id="p_${k}" inputmode="decimal" placeholder="—" value="${val(k)}" autocomplete="off"><\/label>`).join(''))+
+ `<button class="primary" ${on(doSave)}>Salva<\/button>`+(p?list(act('Elimina rilevazione',()=>{if(confirm('Eliminare la rilevazione?')){db.prog=db.prog.filter(q=>q!==p);save();pop()}},'danger'),'Azioni'):'')
+}};
+
 // ---- pagine
-const pages={
+const pages={...diaryPages,
 oggi(){
  const w=db.weeks.find(x=>x.active),date=new Date().toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'});
  let h=`<div class="hero"><small>${date}<\/small><h1>${GN[today()]}<\/h1><p>“${esc(quote)}”<\/p><\/div>`;
- if(!w)return h+`<p class="note">Non hai ancora una settimana in uso.<\/p><button class="primary" ${on(()=>push('auto'))}>Proponi una settimana<\/button>`+list(row('Usa un piano della dieta',()=>{tab='menu';render()}));
+ const note=()=>noteBox(dateOfDay(sel),'Note di '+GN[sel].toLowerCase()+' · '+fmtDate(dateOfDay(sel),{day:'numeric',month:'long'}));
+ if(!w){sel=today();return h+`<p class="note">Non hai ancora una settimana in uso.<\/p><button class="primary" ${on(()=>push('auto'))}>Proponi una settimana<\/button>`+list(row('Usa un piano della dieta',()=>{tab='menu';render()}))+note()}
  h+='<div class="days">'+GN.map((g,i)=>`<button class="${i===sel?'on':''}" ${on(()=>{sel=i;render()})}>${g.slice(0,3)}<\/button>`).join('')+'<\/div>';
  const d=w.days[sel];
- if(!d)return h+list(row(`Scegli il menu di ${GN[sel].toLowerCase()}`,()=>push('pick',w,sel)));
- return h+meals(d.menu)
+ if(!d)return h+list(row(`Scegli il menu di ${GN[sel].toLowerCase()}`,()=>push('pick',w,sel)))+note();
+ return h+meals(d.menu)+note()
 },
 stagioni(){
  return head('Menu dieta')+`<div class="search"><input type="search" id="q" placeholder="Cerca un ingrediente" value="${esc(q)}" autocomplete="off"><button id="x" aria-label="Cancella" ${q?'':'hidden'}>✕<\/button><\/div><div id="r">${results()}<\/div>`+
@@ -322,7 +411,7 @@ addDay(w,d){return head('Quale giorno?',esc(w.name))+list(GN.map((g,i)=>row(g,()
 mie(){
  return head('Le mie settimane')+list(row('Crea in automatico',()=>push('auto'),{sub:'In base a ingredienti e obiettivi'})+row('Crea scegliendo giorno per giorno',()=>{const n=newName('Settimana '+(db.weeks.length+1));if(n)push('week',addWeek(n,[],false))},{sub:'Da un elenco dei menu'}),'Crea settimana')+
  (db.weeks.length?list(db.weeks.map(w=>row(esc(w.name),()=>push('week',w),{sub:w.days.filter(Boolean).length+' giorni su 7',right:w.active?'in uso':''})).join(''),'Salvate'):'<p class="note">Non hai ancora salvato settimane.<\/p>')
- +list(act('Copia il backup dei dati',()=>navigator.clipboard.writeText(JSON.stringify(db)).then(()=>alert('Copiato: incollalo in una nota')))+act('Ripristina da backup',()=>{const t=prompt('Incolla il backup');if(!t)return;try{const d=JSON.parse(t);if(!Array.isArray(d.weeks)||!Array.isArray(d.lists))throw 0;db=d;save();for(const k in stacks)stacks[k].length=1;render()}catch(e){alert('Backup non valido')}}),'Backup')
+ +list(act('Copia il backup dei dati',()=>navigator.clipboard.writeText(JSON.stringify(db)).then(()=>alert('Copiato: incollalo in una nota')))+act('Ripristina da backup',()=>{const t=prompt('Incolla il backup');if(!t)return;try{const d=JSON.parse(t);if(!Array.isArray(d.weeks)||!Array.isArray(d.lists))throw 0;db=Object.assign({notes:{},prog:[]},d);save();for(const k in stacks)stacks[k].length=1;render()}catch(e){alert('Backup non valido')}}),'Backup')
 },
 week(w){
  return head(esc(w.name),w.active?'Settimana in uso':'')+list(G.map((g,i)=>{const d=w.days[i],open=()=>push(d?'day':'pick',w,i);return row(GN[i],open,{sub:preview(d),hold:d?peek({d,title:GN[i],sub:w.name,open}):''})}).join(''),'Giorni')+goalList(w)+
@@ -358,7 +447,7 @@ function render(){
  acts=[];changes=[];peeks=[];
  const y=scrollY,[name,...args]=page();
  document.getElementById('m').innerHTML=pages[name](...args);
- document.getElementById('n').innerHTML=[['oggi','🏠','Oggi'],['menu','📖','Menu'],['settimane','📅','Settimane'],['spesa','🛒','Spesa']].map(([t,i,l])=>`<button class="${t===tab?'on':''}" ${on(()=>{if(tab===t)stacks[t].length=1;closePeek();tab=t;render();scrollTo(0,0)})}><span>${i}<\/span>${l}<\/button>`).join('');
+ document.getElementById('n').innerHTML=[['oggi','🏠','Oggi'],['menu','📖','Menu'],['settimane','📅','Settimane'],['spesa','🛒','Spesa'],['diario','📔','Diario']].map(([t,i,l])=>`<button class="${t===tab?'on':''}" ${on(()=>{if(tab===t)stacks[t].length=1;closePeek();tab=t;render();scrollTo(0,0)})}><span>${i}<\/span>${l}<\/button>`).join('');
  document.querySelectorAll('details[data-cat]').forEach(d=>d.ontoggle=()=>d.open?openCat.add(d.dataset.cat):openCat.delete(d.dataset.cat));
  const s=document.getElementById('q');if(s){const x=document.getElementById('x'),upd=()=>{q=s.value;x.hidden=!q;document.getElementById('r').innerHTML=results();watchGroups()};s.oninput=upd;x.onclick=()=>{s.value='';upd();s.focus()}};
  watchGroups();
