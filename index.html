@@ -259,10 +259,10 @@ function watchGroups(){
 }
 // ---- anteprima tenendo premuto un giorno
 function closePeek(){const p=document.getElementById('peek');if(p)p.remove()}
-function showPeek({d,title,sub,t,open}){
+function showPeek({d,title,sub,t,open,label='Apri il giorno'}){
  closePeek();
  const p=document.createElement('div');p.id='peek';
- p.innerHTML=`<div class="box"><div class="ph"><small>${esc(sub)}<\/small><h3>${title}<\/h3><\/div><div class="pb">${Object.entries(d.menu).map(([k,v])=>`<div class="row meal"><span><b>${E[k]||''} ${ML[k]||k}<\/b>${choices(v,t)}<\/span><\/div>`).join('')}<\/div><div class="pf"><button ${on(closePeek)}>Chiudi<\/button><button class="go2" ${on(open)}>Apri il giorno<\/button><\/div><\/div>`;
+ p.innerHTML=`<div class="box"><div class="ph"><small>${esc(sub)}<\/small><h3>${title}<\/h3><\/div><div class="pb">${Object.entries(d.menu).map(([k,v])=>`<div class="row meal"><span><b>${E[k]||''} ${ML[k]||k}<\/b>${choices(v,t)}<\/span><\/div>`).join('')}<\/div><div class="pf"><button ${on(closePeek)}>Chiudi<\/button><button class="go2" ${on(open)}>${label}<\/button><\/div><\/div>`;
  p.onclick=e=>{if(e.target===p)closePeek()};
  document.body.appendChild(p);
  p.firstChild.animate([{transform:'scale(.9)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:calm?1:160,easing:'ease-out'})
@@ -333,7 +333,7 @@ day(w,i){
 },
 pick(w,i){
  const set=d=>{w.days[i]=d;save();stacks[tab].pop();if(page()[0]==='day')stacks[tab].pop();render();scrollTo(0,page().y||0)};
- return head('Scegli il menu',GN[i]+' · '+esc(w.name))+seasonSelect(pickSeason,v=>pickSeason=v)+Object.keys(MENU[pickSeason]).map(k=>list(planDays(pickSeason,k).map(d=>row(d.from.split(' · ').pop(),()=>set(d),{sub:preview(d),cls:''})).join(''),'Settimana '+num(k))).join('')
+ return head('Scegli il menu',GN[i]+' · '+esc(w.name))+'<p class="note">Tocca un giorno per vederlo, poi conferma.<\/p>'+seasonSelect(pickSeason,v=>pickSeason=v)+Object.keys(MENU[pickSeason]).map(k=>list(planDays(pickSeason,k).map(d=>{const day=d.from.split(' · ').pop(),p={d,title:day,sub:`${SN[pickSeason]} · settimana ${num(k)}`,label:'Scegli questo',open:()=>{closePeek();set(d)}};return row(day,()=>showPeek(p),{sub:preview(d),hold:peek(p)})}).join(''),'Settimana '+num(k))).join('')
 },
 auto(){
  const avail=new Set(allDays(genSeason).flatMap(d=>Object.values(d.menu).flatMap(v=>[...found(v)].map(x=>x.n))));
