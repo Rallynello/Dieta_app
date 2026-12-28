@@ -69,6 +69,8 @@ input{-webkit-user-select:text!important;user-select:text!important}
 html:has(#peek),html:has(#peek) body{overflow:hidden}
 #peek{touch-action:none;overscroll-behavior:contain}
 #peek .pb{touch-action:pan-y;min-height:0}
+.meal ul{margin:2px 0 4px;padding-left:20px}.meal li{margin:3px 0}.meal li::marker{color:var(--ac)}
+.pick,.extra{display:block;font-style:normal;color:var(--mut);font-size:14px}.extra{margin-top:4px}
 </style></head><body>
 <main id="m"></main>
 <nav id="n"></nav>
@@ -169,7 +171,22 @@ const row=(title,fn,{sub='',right='',cls='go',hold=''}={})=>`<button class="row 
 const act=(title,fn,cls='act')=>row(title,fn,{cls});
 const list=(rows,title='')=>(title?`<h2>${title}<\/h2>`:'')+`<div class="list">${rows}<\/div>`;
 const head=(t,sub='')=>`<div class="top">${stacks[tab].length>1?`<button class="back" ${on(pop)}>‹ Indietro<\/button>`:''}<h1>${t}<\/h1>${sub?`<p class="sub">${sub}<\/p>`:''}<\/div>`;
-const meals=(menu,title='')=>list(Object.entries(menu).map(([k,v])=>`<div class="row meal"><span><b>${E[k]||''} ${ML[k]||k}<\/b>${esc(v)}<\/span><\/div>`).join(''),title);
+// "A oppure B" diventa un elenco: se ne sceglie uno
+function choices(text,t=''){
+ const [,main,opt,tail]=text.match(/^(.*?)(\s*\(facoltativo\))?(?:\s*[.;]?\s*(se ti svegli dopo:.*))?$/is);
+ if(!/ oppure /i.test(main))return mark(text,t);
+ const pick=a=>`<i class="pick">Scegli uno:<\/i><ul>${a.map(x=>`<li>${mark(x.trim(),t)}<\/li>`).join('')}<\/ul>`;
+ let h=main.split(' + ').map((part,i)=>{
+  const plus=i?'+ ':'';
+  if(!/ oppure /i.test(part))return `<div>${plus}${mark(part,t)}<\/div>`;
+  const m=part.match(/^((?:(?! oppure ).)* con )(.* oppure .*)$/i); // "con" vale per tutti solo se precede il primo "oppure"
+  return (m?`<div>${plus}${mark(m[1].trim(),t)}<\/div>`:'')+pick((m?m[2]:part).split(/ oppure /i))
+ }).join('');
+ if(opt)h+=`<div class="extra">Facoltativo<\/div>`;
+ if(tail)h+=`<div class="extra">${mark(tail[0].toUpperCase()+tail.slice(1),t)}<\/div>`;
+ return h
+}
+const meals=(menu,title='')=>list(Object.entries(menu).map(([k,v])=>`<div class="row meal"><span><b>${E[k]||''} ${ML[k]||k}<\/b>${choices(v)}<\/span><\/div>`).join(''),title);
 const preview=d=>d?esc([d.menu.pranzo,d.menu.cena].filter(Boolean).join(' / ').slice(0,70))+'…':'Da scegliere';
 const goalList=w=>list(score(w.days).map(g=>`<div class="row"><span>${g.ok?'✅':'⚠️'} ${g.n}<\/span><em>${g.c} di ${g.max?g.min+'-'+g.max:g.min}<\/em><\/div>`).join(''),'Obiettivi (pasti a settimana)');
 
@@ -245,7 +262,7 @@ function closePeek(){const p=document.getElementById('peek');if(p)p.remove()}
 function showPeek({d,title,sub,t,open}){
  closePeek();
  const p=document.createElement('div');p.id='peek';
- p.innerHTML=`<div class="box"><div class="ph"><small>${esc(sub)}<\/small><h3>${title}<\/h3><\/div><div class="pb">${Object.entries(d.menu).map(([k,v])=>`<div class="row meal"><span><b>${E[k]||''} ${ML[k]||k}<\/b>${mark(v,t)}<\/span><\/div>`).join('')}<\/div><div class="pf"><button ${on(closePeek)}>Chiudi<\/button><button class="go2" ${on(open)}>Apri il giorno<\/button><\/div><\/div>`;
+ p.innerHTML=`<div class="box"><div class="ph"><small>${esc(sub)}<\/small><h3>${title}<\/h3><\/div><div class="pb">${Object.entries(d.menu).map(([k,v])=>`<div class="row meal"><span><b>${E[k]||''} ${ML[k]||k}<\/b>${choices(v,t)}<\/span><\/div>`).join('')}<\/div><div class="pf"><button ${on(closePeek)}>Chiudi<\/button><button class="go2" ${on(open)}>Apri il giorno<\/button><\/div><\/div>`;
  p.onclick=e=>{if(e.target===p)closePeek()};
  document.body.appendChild(p);
  p.firstChild.animate([{transform:'scale(.9)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:calm?1:160,easing:'ease-out'})
