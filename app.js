@@ -44,15 +44,40 @@ const quote=FRASI[Math.floor(Math.random()*FRASI.length)];
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const cap=t=>t[0]+t.slice(1).toLowerCase();
 const num=w=>w.split('_')[1];
-const m=document.getElementById('m'),n=document.getElementById('n'),sheet=document.getElementById('sheet');
-let acts=[];
-const btn=(label,fn,cls='b')=>{acts.push(fn);return `<button class="${cls}" data-a="${acts.length-1}">${label}</button>`};
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){acts[b.dataset.a]();render()}else if(e.target===sheet)sheet.style.display='none'});
+
+const m=document.getElementById('m'),n=document.getElementById('n'),veil=document.getElementById('veil'),sheet=document.getElementById('sheet');
+const P={oggi:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',menu:'<path d="M7 2v8a2 2 0 0 1-2 2v10M5 2v6M9 2v6a2 2 0 0 1-2 2M17 22V2c-3 1-4 5-4 9h4"/>',settimane:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',spesa:'<path d="M3 4h2l2.5 11h11L21 7H6M9 20h.01M17 20h.01"/>'};
+const svg=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[k]}</svg>`;
+let acts=[],sacts=[],bag=acts;
+const btn=(label,fn,cls='btn')=>{bag.push(fn);return `<button class="${cls}" data-${bag===acts?'a':'s'}="${bag.length-1}">${label}</button>`};
+document.addEventListener('click',async e=>{
+ const s=e.target.closest('[data-s]'),a=e.target.closest('[data-a]');
+ if(s){await sacts[s.dataset.s]();render()}else if(a){await acts[a.dataset.a]();render()}else if(e.target===veil)close()
+});
 const go=o=>()=>{Object.assign(st,o);scrollTo(0,0)};
-const open=(title,body)=>setTimeout(()=>{sheet.innerHTML=`<div><h1>${title}</h1>${body()}${btn('Chiudi',close,'b s')}</div>`;sheet.style.display='flex'});
-const close=()=>{sheet.style.display='none'};
-const meals=menu=>Object.entries(menu).map(([k,v])=>`<div class="card meal"><b>${E[k]||'🍴'} ${ML[k]||k}</b><br>${esc(v)}</div>`).join('');
-const askName=d=>{const x=prompt('Nome della settimana?',d);return x&&x.trim()};
+let onClose=null;
+function open(title,body){
+ const y=veil.classList.contains('on')?sheet.scrollTop:0;
+ sacts=[];bag=sacts;
+ sheet.innerHTML=`<div class="grip"></div><h3>${title}</h3>${body()}${btn('Chiudi',close,'btn ghost wide')}`;
+ bag=acts;veil.classList.add('on');sheet.scrollTop=y
+}
+function close(){veil.classList.remove('on');if(onClose){const f=onClose;onClose=null;f(null)}}
+function ask(title,value,ok='Salva'){
+ return new Promise(res=>{
+  close();open(title,()=>(value===null?'':`<input id="ans" value="${esc(value)}" autocomplete="off">`)+btn(ok,()=>{const i=document.getElementById('ans');const v=i?i.value.trim():true;onClose=null;close();res(v||null)},'btn primary wide'));
+  onClose=res
+ })
+}
+const confirmS=(t,ok='Conferma')=>ask(t,null,ok);
+const askName=d=>ask('Nome della settimana',d);
+function toast(t){const x=document.getElementById('toast');x.textContent=t;x.classList.add('on');setTimeout(()=>x.classList.remove('on'),2200)}
+const head=(t,sub,back)=>`<header>${back?btn('‹ Indietro',back,'back'):''}<h1>${t}</h1>${sub?`<p>${sub}</p>`:''}</header>`;
+const meal=([k,v])=>`<div class="card meal ${k}"><i>${E[k]||'🍴'}</i><div><b>${ML[k]||k}</b><span>${esc(v)}</span></div></div>`;
+const meals=menu=>Object.entries(menu).map(meal).join('');
+const empty=(ico,t)=>`<div class="empty"><i>${ico}</i>${t}</div>`;
+const goalBars=days=>score(days).map(g=>`<div class="goal ${g.ok?'ok':''}"><div><span>${g.n}</span><small>${g.c} / ${g.max?g.min+'-'+g.max:g.min}</small></div><u><s style="width:${Math.min(100,g.c/g.min*100)}%"></s></u></div>`).join('');
+function goals(w){open('Obiettivi della settimana',()=>goalBars(w.days)+'<p class="note">Conta i pasti tra colazione, pranzo e cena. Il pasto libero non è conteggiato.</p>')}
 const dayObj=(s,w,i)=>({from:`${SN[s]} · sett. ${num(w)} · ${GN[i]}`,menu:MENU[s][w][G[i]]});
 const allDays=s=>Object.keys(s==='TUTTE'?MENU:{[s]:1}).flatMap(k=>Object.keys(MENU[k]).flatMap(w=>G.map((g,i)=>MENU[k][w][g]&&dayObj(k,w,i)).filter(Boolean)));
 
@@ -61,12 +86,7 @@ function items(days,snacks){
  for(const d of days)for(const[k,v]of Object.entries(d.menu))if(snacks||MAIN.includes(k))for(const i of found(v))count.set(i,(count.get(i)||0)+1);
  return [...count].map(([i,x])=>({n:i.n+(x>1?` (${x} pasti)`:''),c:i.c,ok:false})).sort((a,b)=>(a.c+a.n).localeCompare(b.c+b.n))
 }
-function newList(name,days){
- const snacks=confirm('Includere anche spuntini e dopo cena?\n(Annulla = solo colazione, pranzo e cena)');
- const l={name,items:items(days,snacks)};db.lists=db.lists.filter(x=>x.name!==name);db.lists.unshift(l);save();
- Object.assign(st,{tab:'spesa',list:db.lists[0]});scrollTo(0,0)
-}
-function generate(){
+async function generate(){
  const pool=allDays(genSeason),need=Object.entries(want).filter(([,q])=>q>0);
  const has=d=>new Set(MAIN.flatMap(k=>d.menu[k]?[...found(d.menu[k])].map(i=>i.n):[]));
  const info=new Map(pool.map(d=>[d,has(d)]));
@@ -78,82 +98,89 @@ function generate(){
   for(const g of score(days))s-=10*(g.c<g.min?g.min-g.c:g.max&&g.c>g.max?g.c-g.max:0);
   if(s>bs){bs=s;best=days}
  }
- const name=askName('Settimana '+(db.weeks.length+1));if(!name)return;
+ const name=await askName('Settimana '+(db.weeks.length+1));if(!name)return;
  const miss=need.map(([nm,q])=>{const c=best.filter(d=>info.get(d).has(nm)).length;return c<q?`${nm}: ${c} giorni su ${q}`:null}).filter(Boolean);
- const w={name,days:best};db.weeks.unshift(w);save();want={};close();Object.assign(st,{week:w,tab:'settimane'});scrollTo(0,0);
- if(miss.length)alert('Non è stato possibile accontentare tutto:\n'+miss.join('\n'))
+ const w={name,days:best};db.weeks.unshift(w);save();want={};close();Object.assign(st,{week:w,tab:'settimane'});scrollTo(0,0);render();
+ if(miss.length)open('Fatto, con una nota',()=>`<p>Non è stato possibile accontentare tutto:</p><p>${miss.join('<br>')}</p>`);
+ render()
 }
+
 function wizard(){
  const avail=new Set(allDays(genSeason).flatMap(d=>Object.values(d.menu).flatMap(v=>[...found(v)].map(i=>i.n))));
- open('Crea settimana',()=>'<h2>Stagione</h2><div class="chips">'+[...Object.keys(MENU),'TUTTE'].map(s=>btn(SN[s]||'Tutte',()=>{genSeason=s;wizard()},s===genSeason?'b':'b s')).join('')+
- '</div><p><small>Tocca un ingrediente per indicare in quanti giorni lo vuoi. Gli obiettivi settimanali vengono considerati da soli.</small></p>'+
- Object.keys(CAT).filter(c=>!c.includes('Altro')).map(c=>`<h2>${c}</h2><div class="wrap">`+ING.filter(i=>i.c===c&&avail.has(i.n)).map(i=>btn(i.n+(want[i.n]?` × ${want[i.n]}`:''),()=>{const y=sheet.firstChild.scrollTop;want[i.n]=((want[i.n]||0)+1)%4;wizard();setTimeout(()=>sheet.firstChild.scrollTop=y,5)},want[i.n]?'b':'b s')).join('')+'</div>').join('')+
- '<p>'+btn('✨ Genera',generate)+btn('Azzera',()=>{want={};wizard()},'b s')+'</p>')
+ open('Crea settimana',()=>'<h2>Stagione</h2><div class="chips wrap">'+[...Object.keys(MENU),'TUTTE'].map(s=>btn(SN[s]||'Tutte',()=>{genSeason=s;wizard()},s===genSeason?'chip on':'chip')).join('')+
+ '</div><p class="note">Tocca un ingrediente per scegliere in quanti giorni lo vuoi (fino a 3). Agli obiettivi penso io.</p>'+
+ Object.keys(CAT).filter(c=>!c.includes('Altro')).map(c=>`<h2>${c}</h2><div class="chips wrap">`+ING.filter(i=>i.c===c&&avail.has(i.n)).map(i=>btn(i.n+(want[i.n]?` <em>${want[i.n]}</em>`:''),()=>{want[i.n]=((want[i.n]||0)+1)%4;wizard()},want[i.n]?'chip on':'chip')).join('')+'</div>').join('')+
+ `<div class="sticky">${btn('✨ Genera la settimana',generate,'btn primary wide')}${btn('Azzera',()=>{want={};wizard()},'btn ghost wide')}</div>`)
+}
+async function newList(name,days){
+ let snacks=false;
+ const r=await new Promise(res=>{close();open('Cosa metto in lista?',()=>btn('Colazione, pranzo e cena',()=>{onClose=null;close();res('main')},'btn primary wide')+btn('Anche spuntini e dopo cena',()=>{onClose=null;close();res('all')},'btn wide'));onClose=res});
+ if(!r)return;snacks=r==='all';
+ const l={name,items:items(days,snacks)};db.lists=db.lists.filter(x=>x.name!==name);db.lists.unshift(l);save();
+ Object.assign(st,{tab:'spesa',list:l});scrollTo(0,0);render()
 }
 function addToWeek(day){
- const pickDay=w=>open('Quale giorno?',()=>GN.map((g,i)=>btn(`${g}${w.days[i]?' <small>(occupato)</small>':''}`,()=>{if(w.days[i]&&!confirm('Sostituire il giorno?'))return;w.days[i]=day;save();close()},'row')).join(''));
- open('Aggiungi a settimana',()=>db.weeks.map(w=>btn('📅 '+esc(w.name),()=>pickDay(w),'row')).join('')+
-  btn('➕ Nuova settimana',()=>{const x=askName('Mia settimana');if(!x)return;const w={name:x,days:Array(7).fill(null)};db.weeks.unshift(w);save();pickDay(w)},'row'))
-}
-function goals(w){
- open('Obiettivi',()=>score(w.days).map(g=>`<div class="card">${g.ok?'✅':'⚠️'} <b>${g.n}</b>: ${g.c} pasti <small>(obiettivo ${g.max?g.min+'-'+g.max:g.min})</small></div>`).join('')+'<p><small>Conta colazioni, pranzi e cene. Il pasto libero non è conteggiato.</small></p>')
+ const pickDay=w=>open('Quale giorno?',()=>GN.map((g,i)=>btn(`<span>${g}</span><small>${w.days[i]?'occupato':'libero'}</small>`,async()=>{if(w.days[i]&&!await confirmS('Sostituire '+g+'?','Sostituisci'))return;w.days[i]=day;save();close();toast('Aggiunto a '+w.name)},'row')).join(''));
+ open('Aggiungi a una settimana',()=>db.weeks.map(w=>btn(`<span>📅 ${esc(w.name)}</span><small>›</small>`,()=>pickDay(w),'row')).join('')+
+  btn('＋ Nuova settimana',async()=>{const x=await askName('Mia settimana');if(!x)return;const w={name:x,days:Array(7).fill(null)};db.weeks.unshift(w);save();pickDay(w)},'btn primary wide'))
 }
 function share(l){
  const text=l.items.filter(i=>!i.ok).map(i=>i.n.replace(/ \(.*/,'')).join('\n');
- if(navigator.share)navigator.share({text}).catch(()=>{});else navigator.clipboard.writeText(text).then(()=>alert('Lista copiata'))
+ if(navigator.share)navigator.share({text}).catch(()=>{});else navigator.clipboard.writeText(text).then(()=>toast('Lista copiata'))
 }
 const views={
 oggi(){
- const i=today(),w=db.weeks.find(x=>x.active);
- let h=`<h1>${GN[i]}</h1>`+(db.noQuotes?'':`<div class="card quote">“${esc(quote)}”</div>`);
- if(!w)h+='<div class="card">Nessuna settimana in uso. Creane una e tocca <b>Usa questa settimana</b>.</div>'+btn('✨ Crea settimana',wizard);
- else h+=`<h2>${esc(w.name)}</h2>`+(w.days[i]?meals(w.days[i].menu):'<div class="card">Oggi non hai un menu.</div>');
- return h+'<p>'+btn(db.noQuotes?'Mostra le frasi':'Nascondi le frasi',()=>{db.noQuotes=!db.noQuotes;save()},'b s')+'</p>'
+ const i=today(),w=db.weeks.find(x=>x.active),d=new Date().toLocaleDateString('it-IT',{day:'numeric',month:'long'});
+ let h=`<div class="hero"><small>${d}</small><h1>${GN[i]}</h1>${db.noQuotes?'':`<p>“${esc(quote)}”</p>`}</div>`;
+ if(!w)h+=empty('🥗','Nessuna settimana in uso.<br>Creane una e tocca «Usa questa settimana».')+btn('✨ Crea la tua settimana',wizard,'btn primary wide');
+ else h+=`<h2>${esc(w.name)}</h2>`+(w.days[i]?meals(w.days[i].menu):empty('🍽️','Per oggi non hai un menu.'))+`<h2>Obiettivi della settimana</h2><div class="card">${goalBars(w.days)}</div>`;
+ return h+btn(db.noQuotes?'Mostra le frasi':'Nascondi le frasi',()=>{db.noQuotes=!db.noQuotes;save()},'btn ghost wide')
 },
 menu(){
  if(!MENU[st.s][st.w])st.w='SETTIMANA_1';
  const{s,w,d}=st,day=dayObj(s,w,d);
- return '<h1>Menu</h1><div class="chips">'+Object.keys(MENU).map(x=>btn(SN[x],go({s:x,w:'SETTIMANA_1'}),x===s?'b':'b s')).join('')+'</div><div class="chips">'+
- Object.keys(MENU[s]).map(x=>btn('Sett. '+num(x),go({w:x}),x===w?'b':'b s')).join('')+'</div><div class="chips">'+
- G.map((x,i)=>btn(GN[i].slice(0,3),go({d:i}),i===d?'b':'b s')).join('')+'</div>'+
- `<input type="search" id="q" placeholder="🔍 Cerca un ingrediente in tutti i menu" value="${esc(st.q)}"><div id="r">${results()}</div>`+
- `<h2>${GN[d]}</h2>`+meals(day.menu)+btn('➕ Aggiungi a una settimana',()=>addToWeek(day))+
- btn('🛒 Spesa del giorno',()=>newList(`${SN[s]} S${num(w)} ${GN[d]}`,[day]),'b s')+
- btn('🛒 Spesa della settimana',()=>newList(`${SN[s]} S${num(w)}`,G.map((g,i)=>dayObj(s,w,i)).filter(x=>x.menu)),'b s')+
- btn('📅 Salva tutta la settimana',()=>{const x=askName(`${SN[s]} sett. ${num(w)}`);if(!x)return;db.weeks.unshift({name:x,days:G.map((g,i)=>dayObj(s,w,i))});save();st.week=db.weeks[0];st.tab='settimane'},'b s')
+ return head('Menu','I piani stagione per stagione')+`<input type="search" id="q" placeholder="🔎 Cerca un ingrediente" value="${esc(st.q)}" autocomplete="off"><div id="r">${results()}</div>`+
+ '<div class="seg">'+Object.keys(MENU).map(x=>btn(SN[x],go({s:x,w:'SETTIMANA_1'}),x===s?'on':'')).join('')+'</div><div class="chips">'+
+ Object.keys(MENU[s]).map(x=>btn('Settimana '+num(x),go({w:x}),x===w?'chip on':'chip')).join('')+'</div><div class="days">'+
+ G.map((x,i)=>btn(GN[i].slice(0,3),go({d:i}),i===d?'on':'')).join('')+'</div>'+meals(day.menu)+
+ btn('＋ Aggiungi a una settimana',()=>addToWeek(day),'btn primary wide')+
+ `<div class="pair">${btn('🛒 Spesa del giorno',()=>newList(`${SN[s]} S${num(w)} ${GN[d]}`,[day]))}${btn('🛒 Spesa settimana',()=>newList(`${SN[s]} S${num(w)}`,G.map((g,i)=>dayObj(s,w,i)).filter(x=>x.menu)))}</div>`+
+ btn('📅 Salva tutta la settimana',async()=>{const x=await askName(`${SN[s]} sett. ${num(w)}`);if(!x)return;db.weeks.unshift({name:x,days:G.map((g,i)=>dayObj(s,w,i))});save();st.week=db.weeks[0];st.tab='settimane';scrollTo(0,0);render()},'btn ghost wide')
 },
 settimane(){
  const w=st.week;
- if(!w)return '<h1>Le mie settimane</h1>'+btn('✨ Crea settimana',wizard)+db.weeks.map(x=>btn(`📅 ${esc(x.name)}${x.active?' <small>· in uso</small>':''}`,go({week:x}),'row')).join('');
- return btn('‹ Indietro',go({week:null}),'b s')+`<h1>${esc(w.name)}</h1>`+
- btn(w.active?'✅ In uso':'Usa questa settimana',()=>{db.weeks.forEach(x=>x.active=false);w.active=true;save()})+btn('🎯 Obiettivi',()=>goals(w),'b s')+btn('🛒 Lista spesa',()=>newList('Lista - '+w.name,w.days.filter(Boolean)),'b s')+
- w.days.map((d,i)=>`<h2>${GN[i]}</h2>`+(d?`<details class="card"><summary>${esc(d.from)}</summary>${Object.entries(d.menu).map(([k,v])=>`<p><b>${E[k]||''} ${ML[k]||k}</b><br>${esc(v)}</p>`).join('')}${btn('Togli giorno',()=>{if(confirm('Togliere il giorno?')){w.days[i]=null;save()}},'b s')}</details>`:'<small>vuoto</small>')).join('')+
- '<p>'+btn('🗑️ Elimina settimana',()=>{if(confirm('Eliminare la settimana?')){db.weeks=db.weeks.filter(x=>x!==w);st.week=null;save()}},'b s')+'</p>'
+ if(!w)return head('Le mie settimane','Componi la tua, giorno per giorno')+btn('✨ Crea settimana',wizard,'btn primary wide')+
+  (db.weeks.map(x=>{const sc=score(x.days);return btn(`<i>📅</i><div><b>${esc(x.name)}</b><small>${x.days.filter(Boolean).length} giorni · ${sc.filter(g=>g.ok).length}/${sc.length} obiettivi</small></div>${x.active?'<span class="tag">in uso</span>':'<span>›</span>'}`,go({week:x}),'tile')}).join('')||empty('📅','Ancora nessuna settimana.'));
+ return head(esc(w.name),'',go({week:null}))+
+ btn(w.active?'✓ Settimana in uso':'Usa questa settimana',()=>{db.weeks.forEach(x=>x.active=false);w.active=true;save()},'btn primary wide')+
+ `<div class="pair">${btn('🎯 Obiettivi',()=>goals(w))}${btn('🛒 Lista spesa',()=>newList('Lista - '+w.name,w.days.filter(Boolean)))}</div>`+
+ w.days.map((d,i)=>`<h2>${GN[i]}</h2>`+(d?`<details class="card"><summary>${esc(d.from)}</summary>${meals(d.menu)}${btn('Togli questo giorno',async()=>{if(await confirmS('Togliere '+GN[i]+'?','Togli')){w.days[i]=null;save();render()}},'btn danger wide')}</details>`:'<div class="slot">Libero · aggiungilo dal Menu</div>')).join('')+
+ btn('Elimina settimana',async()=>{if(await confirmS('Eliminare la settimana?','Elimina')){db.weeks=db.weeks.filter(x=>x!==w);st.week=null;save();render()}},'btn danger wide')
 },
 spesa(){
  const l=st.list;
- if(!l)return '<h1>Spesa</h1>'+(db.lists.map(x=>btn(`📋 ${esc(x.name)} <small>· ${x.items.filter(i=>!i.ok).length} da prendere</small>`,go({list:x}),'row')).join('')||'<p><small>Crea una lista dal Menu o da una tua settimana.</small></p>')+
- '<h2>Backup</h2>'+btn('Copia i dati',()=>navigator.clipboard.writeText(JSON.stringify(db)).then(()=>alert('Copiati: incollali in una nota')),'b s')+
- btn('Ripristina',()=>{const t=prompt('Incolla il backup');if(!t)return;try{const d=JSON.parse(t);if(!Array.isArray(d.weeks)||!Array.isArray(d.lists))throw 0;db=d;save()}catch(e){alert('Backup non valido')}},'b s');
- let c='';
- return btn('‹ Indietro',go({list:null}),'b s')+`<h1>${esc(l.name)}</h1>`+[...l.items].sort((a,b)=>a.c.localeCompare(b.c)).map(i=>(i.c!==c?`<h2>${esc(c=i.c)}</h2>`:'')+btn(`${i.ok?'✅':'⬜'} <span class="${i.ok?'done':''}">${esc(i.n)}</span>`,()=>{i.ok=!i.ok;save()},'row')).join('')+
- '<p>'+btn('➕ Aggiungi voce',()=>{const t=prompt('Cosa aggiungo?');if(t&&t.trim()){l.items.push({n:t.trim(),c:'✏️ Aggiunte',ok:false});save()}},'b s')+btn('📤 Condividi',()=>share(l))+
- btn('🗑️ Elimina',()=>{if(confirm('Eliminare la lista?')){db.lists=db.lists.filter(x=>x!==l);st.list=null;save()}},'b s')+'</p>'
+ if(!l)return head('Spesa','Le tue liste')+(db.lists.map(x=>{const n=x.items.filter(i=>i.ok).length;return btn(`<i>🛒</i><div><b>${esc(x.name)}</b><small>${n} di ${x.items.length} presi</small><u><s style="width:${x.items.length?n/x.items.length*100:0}%"></s></u></div><span>›</span>`,go({list:x}),'tile')}).join('')||empty('🛒','Crea una lista dal Menu<br>o da una tua settimana.'))+
+ '<h2>Backup</h2><div class="pair">'+btn('💾 Copia i dati',()=>navigator.clipboard.writeText(JSON.stringify(db)).then(()=>toast('Copiati: incollali in una nota')))+
+ btn('⇩ Ripristina',async()=>{const t=await ask('Incolla il backup','','Ripristina');if(!t)return;try{const d=JSON.parse(t);if(!Array.isArray(d.weeks)||!Array.isArray(d.lists))throw 0;db=d;save();toast('Ripristinato')}catch(e){toast('Backup non valido')}})+'</div>';
+ const cats=[...new Set(l.items.map(i=>i.c))].sort();
+ return head(esc(l.name),`${l.items.filter(i=>!i.ok).length} cose da prendere`,go({list:null}))+
+ cats.map(c=>`<h2>${esc(c)}</h2><div class="group">`+l.items.filter(i=>i.c===c).map(i=>btn(`<i></i><span>${esc(i.n)}</span>`,()=>{i.ok=!i.ok;save()},i.ok?'check on':'check')).join('')+'</div>').join('')+
+ btn('📤 Condividi la lista',()=>share(l),'btn primary wide')+
+ `<div class="pair">${btn('＋ Aggiungi voce',async()=>{const t=await ask('Cosa aggiungo?','','Aggiungi');if(t){l.items.push({n:t,c:'✏️ Aggiunte',ok:false});save();render()}})}${btn('Elimina lista',async()=>{if(await confirmS('Eliminare la lista?','Elimina')){db.lists=db.lists.filter(x=>x!==l);st.list=null;save();render()}},'btn danger')}</div>`
 }};
 function results(){
  const q=st.q.trim().toLowerCase();if(q.length<2)return'';
  let h='',k=0;
  for(const s in MENU)for(const w in MENU[s])G.forEach((g,i)=>{
   const hit=Object.entries(MENU[s][w][g]||{}).filter(([,v])=>v.toLowerCase().includes(q));
-  if(hit.length){k++;h+=btn(`<b>${SN[s]} · sett. ${num(w)} · ${GN[i]}</b><br><small>${hit.map(([x])=>ML[x]).join(', ')}</small>`,go({s,w,d:i,q:''}),'row')}});
- return h?`<h2>${k} giorni trovati</h2>`+h:'<small>Nessun risultato.</small>'
+  if(hit.length){k++;h+=btn(`<div><b>${SN[s]} · sett. ${num(w)} · ${GN[i]}</b><small>${hit.map(([x])=>ML[x]).join(', ')}</small></div><span>›</span>`,go({s,w,d:i,q:''}),'tile')}});
+ return h?`<h2>${k} giorni trovati</h2>`+h:'<p class="note">Nessun risultato.</p>'
 }
 function render(){
- const y=scrollY,keep=sheet.style.display==='flex'?acts.length:0;
- if(!keep)acts=[];
+ const y=scrollY;acts=[];bag=acts;
  m.innerHTML=views[st.tab]();
- n.innerHTML=[['oggi','🏠','Oggi'],['menu','🍽️','Menu'],['settimane','📅','Settimane'],['spesa','🛒','Spesa']].map(([t,i,l])=>btn(`<span>${i}</span>${l}`,go({tab:t,week:null,list:null}),t===st.tab?'on':'')).join('');
- const q=document.getElementById('q');if(q)q.oninput=()=>{st.q=q.value;document.getElementById('r').innerHTML=results()};
+ n.innerHTML=[['oggi','Oggi'],['menu','Menu'],['settimane','Settimane'],['spesa','Spesa']].map(([t,l])=>btn(`<span>${svg(t)}</span>${l}`,go({tab:t,week:null,list:null}),t===st.tab?'on':'')).join('');
+ const q=document.getElementById('q');if(q)q.oninput=()=>{st.q=q.value;bag=acts;document.getElementById('r').innerHTML=results()};
  scrollTo(0,y)
 }
 render();
