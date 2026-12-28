@@ -85,6 +85,7 @@ label.row span small{display:inline}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}.chart text{fill:var(--mut);font-size:11px}.chart .val{fill:var(--tx);font-size:12px}
 .base{stroke:var(--line);stroke-width:1}.line{fill:none;stroke:var(--ac);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.dot{fill:var(--ac);stroke:var(--card);stroke-width:2}.hit{fill:transparent}
 .tip{margin:4px 0 0;min-height:20px;font-size:14px;text-align:center}
+.ref{display:block;color:var(--ac);font-size:13px}
 </style></head><body>
 <main id="m"></main>
 <nav id="n"></nav>
@@ -126,7 +127,7 @@ function score(days){
  return GOALS.map(([n,test,min,max])=>{const c=meals.filter(s=>[...s].some(test)).length;return{n,c,min,max,ok:c>=min&&(!max||c<=max)}})
 }
 const KEY='dieta-v1';
-let db={weeks:[],lists:[],notes:{},prog:[]};
+let db={weeks:[],lists:[],notes:{},prog:[],refs:{}};
 try{db=Object.assign(db,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Salvataggio non riuscito')}};
 const today=()=>(new Date().getDay()+6)%7;
@@ -309,16 +310,24 @@ const dateOfDay=i=>{const d=new Date();d.setDate(d.getDate()-today()+i);return i
 const fmtDate=(iso,o={weekday:'long',day:'numeric',month:'long',year:'numeric'})=>new Date(iso+'T12:00').toLocaleDateString('it-IT',o);
 const fmtNum=v=>v.toLocaleString('it-IT',{maximumFractionDigits:2});
 const withUnit=(v,u)=>fmtNum(v)+(u?' '+u:'');
-const setNote=(iso,text)=>{if(text.trim())db.notes[iso]=text;else delete db.notes[iso];save()};
-const noteBox=(iso,label)=>`<h2>${label}<\/h2><textarea data-note="${iso}" rows="4" placeholder="Com’è andata? Scrivi qui…">${esc(db.notes[iso]||'')}<\/textarea>`;
-document.addEventListener('input',e=>{const d=e.target.dataset.note;if(d)setNote(d,e.target.value)});
+// a quale menu è collegata la nota: si salva una copia, così resta anche se poi cambi la settimana
+function linkNote(iso){
+ const w=db.weeks.find(x=>x.active),d=w&&w.days[(new Date(iso+'T12:00').getDay()+6)%7];
+ if(d)db.refs[iso]={week:w.name,from:d.from,menu:d.menu};else delete db.refs[iso]
+}
+const planName=r=>r.from.replace(/ · [^·]*$/,'').replace(' · sett. ',' · settimana ');
+const refText=r=>r?(r.week===planName(r)?r.week:`${planName(r)} (${r.week})`):'';
+const setNote=(iso,text,link)=>{if(text.trim()){db.notes[iso]=text;if(link)linkNote(iso)}else{delete db.notes[iso];delete db.refs[iso]}save()};
+const noteBox=(iso,label,link=true)=>`<h2>${label}<\/h2><textarea data-note="${iso}" ${link?'data-link':''} rows="4" placeholder="Com’è andata? Scrivi qui…">${esc(db.notes[iso]||'')}<\/textarea>`;
+document.addEventListener('input',e=>{const d=e.target.dataset.note;if(d)setNote(d,e.target.value,e.target.dataset.link!==undefined)});
 let diTab='note';
+for(let i=0;i<7;i++){const k=dateOfDay(i);if(db.notes[k]&&!db.refs[k]){linkNote(k);save()}}
 const byDate=()=>[...db.prog].sort((a,b)=>a.date.localeCompare(b.date));
 
 function diNote(){
  const k=Object.keys(db.notes).sort().reverse();
  if(!k.length)return '<p class="note">Qui arrivano le note che scrivi in fondo alla pagina Oggi.<\/p>';
- return list(k.map(d=>row(fmtDate(d),()=>push('nota',d),{sub:esc(db.notes[d])})).join(''))
+ return list(k.map(d=>row((db.refs[d]?`<b class="ref">${esc(refText(db.refs[d]))}<\/b>`:'')+fmtDate(d),()=>push('nota',d),{sub:esc(db.notes[d])})).join(''))
 }
 function diProg(){
  const all=byDate().reverse();
@@ -359,7 +368,8 @@ diario(){
  return head('Diario')+'<div class="seg">'+tabs.map(([k,n])=>`<button class="${k===diTab?'on':''}" ${on(()=>{diTab=k;render()})}>${n}<\/button>`).join('')+'<\/div>'+tabs.find(x=>x[0]===diTab)[2]()
 },
 nota(d){
- return head('Nota',fmtDate(d))+noteBox(d,'Testo')+list(act('Elimina nota',()=>{if(confirm('Eliminare la nota?')){delete db.notes[d];save();pop()}},'danger'),'Azioni')
+ const r=db.refs[d];
+ return head('Nota',fmtDate(d)+(r?'<br>'+esc(refText(r)):''))+noteBox(d,'Testo',false)+(r?meals(r.menu,'Menu di quel giorno'):'')+list(act('Elimina nota',()=>{if(confirm('Eliminare la nota?')){delete db.notes[d];delete db.refs[d];save();pop()}},'danger'),'Azioni')
 },
 addProg(p){
  const val=k=>p&&p[k]!=null?String(p[k]).replace('.',','):'';
@@ -411,7 +421,7 @@ addDay(w,d){return head('Quale giorno?',esc(w.name))+list(GN.map((g,i)=>row(g,()
 mie(){
  return head('Le mie settimane')+list(row('Crea in automatico',()=>push('auto'),{sub:'In base a ingredienti e obiettivi'})+row('Crea scegliendo giorno per giorno',()=>{const n=newName('Settimana '+(db.weeks.length+1));if(n)push('week',addWeek(n,[],false))},{sub:'Da un elenco dei menu'}),'Crea settimana')+
  (db.weeks.length?list(db.weeks.map(w=>row(esc(w.name),()=>push('week',w),{sub:w.days.filter(Boolean).length+' giorni su 7',right:w.active?'in uso':''})).join(''),'Salvate'):'<p class="note">Non hai ancora salvato settimane.<\/p>')
- +list(act('Copia il backup dei dati',()=>navigator.clipboard.writeText(JSON.stringify(db)).then(()=>alert('Copiato: incollalo in una nota')))+act('Ripristina da backup',()=>{const t=prompt('Incolla il backup');if(!t)return;try{const d=JSON.parse(t);if(!Array.isArray(d.weeks)||!Array.isArray(d.lists))throw 0;db=Object.assign({notes:{},prog:[]},d);save();for(const k in stacks)stacks[k].length=1;render()}catch(e){alert('Backup non valido')}}),'Backup')
+ +list(act('Copia il backup dei dati',()=>navigator.clipboard.writeText(JSON.stringify(db)).then(()=>alert('Copiato: incollalo in una nota')))+act('Ripristina da backup',()=>{const t=prompt('Incolla il backup');if(!t)return;try{const d=JSON.parse(t);if(!Array.isArray(d.weeks)||!Array.isArray(d.lists))throw 0;db=Object.assign({notes:{},prog:[],refs:{}},d);save();for(const k in stacks)stacks[k].length=1;render()}catch(e){alert('Backup non valido')}}),'Backup')
 },
 week(w){
  return head(esc(w.name),w.active?'Settimana in uso':'')+list(G.map((g,i)=>{const d=w.days[i],open=()=>push(d?'day':'pick',w,i);return row(GN[i],open,{sub:preview(d),hold:d?peek({d,title:GN[i],sub:w.name,open}):''})}).join(''),'Giorni')+goalList(w)+
