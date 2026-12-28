@@ -170,7 +170,7 @@ function results(){
 // ---- pagine
 const pages={
 oggi(){
- const w=db.weeks.find(x=>x.active),date=new Date().toLocaleDateString('it-IT',{day:'numeric',month:'long'});
+ const w=db.weeks.find(x=>x.active),date=new Date().toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'});
  let h=`<div class="hero"><small>${date}<\/small><h1>${GN[today()]}<\/h1><p>“${esc(quote)}”<\/p><\/div>`;
  if(!w)return h+`<p class="note">Non hai ancora una settimana in uso.<\/p><button class="primary" ${on(()=>push('auto'))}>Proponi una settimana<\/button>`+list(row('Usa un piano della dieta',()=>{tab='menu';render()}));
  h+='<div class="days">'+GN.map((g,i)=>`<button class="${i===sel?'on':''}" ${on(()=>{sel=i;render()})}>${g.slice(0,3)}<\/button>`).join('')+'<\/div>';
@@ -246,6 +246,10 @@ function render(){
 }
 // niente zoom
 for(const e of ['gesturestart','gesturechange','dblclick'])document.addEventListener(e,x=>x.preventDefault(),{passive:false});
+// swipe da sinistra verso destra = indietro
+let sx=null,sy=0;
+document.addEventListener('touchstart',e=>{const t=e.touches[0];sx=e.touches.length===1&&t.clientX<60?t.clientX:null;sy=t.clientY},{passive:true});
+document.addEventListener('touchend',e=>{if(sx===null)return;const t=e.changedTouches[0],dx=t.clientX-sx;sx=null;if(dx>70&&Math.abs(t.clientY-sy)<dx*0.7&&stacks[tab].length>1)pop()},{passive:true});
 render();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
 </script>
