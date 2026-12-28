@@ -333,13 +333,15 @@ const byDate=()=>[...db.prog].sort((a,b)=>a.date.localeCompare(b.date));
 function diNote(){
  const k=Object.keys(db.notes).sort().reverse();
  if(!k.length)return '<p class="note">Qui arrivano le note che scrivi in fondo alla pagina Oggi.<\/p>';
- return list(k.map(d=>`<div class="swipe"><button class="del" ${on(()=>delNota(d,render))}>Elimina<\/button>`+row((db.refs[d]?`<b class="ref">${esc(refText(db.refs[d]))}<\/b>`:'')+fmtDate(d),()=>push('nota',d),{sub:esc(db.notes[d])})+'<\/div>').join(''))+'<p class="note">Scorri una nota verso sinistra per eliminarla.<\/p>'
+ return list(k.map(d=>swipe(()=>delNota(d,render),row((db.refs[d]?`<b class="ref">${esc(refText(db.refs[d]))}<\/b>`:'')+fmtDate(d),()=>push('nota',d),{sub:esc(db.notes[d])}))).join(''))+'<p class="note">Scorri una nota verso sinistra per eliminarla.<\/p>'
 }
+const swipe=(del,html)=>`<div class="swipe"><button class="del" ${on(del)}>Elimina<\/button>${html}<\/div>`;
+function delProg(p,then){if(!confirm('Eliminare la rilevazione?'))return;db.prog=db.prog.filter(q=>q!==p);save();then()}
 function delNota(d,then){if(!confirm('Eliminare la nota?'))return;delete db.notes[d];delete db.refs[d];save();then()}
 function diProg(){
  const all=byDate().reverse();
  return `<button class="primary" ${on(()=>push('addProg',null))}>Aggiungi progresso<\/button>`+
- (all.length?list(all.map(p=>row(fmtDate(p.date,{day:'numeric',month:'long',year:'numeric'}),()=>push('addProg',p),{sub:METRICS.filter(([k])=>p[k]!=null).map(([k,n,u])=>`${n} ${withUnit(p[k],u)}`).join(' · '),hold:peek({body:()=>pieBody(p),title:fmtDate(p.date,{day:'numeric',month:'long',year:'numeric'}),sub:'Progresso',label:'Modifica',open:()=>push('addProg',p)})})).join(''),'Rilevazioni')+'<p class="note">Tieni premuta una rilevazione per vedere il grafico a torta.<\/p>':'<p class="note">Non hai ancora inserito misure.<\/p>')
+ (all.length?list(all.map(p=>swipe(()=>delProg(p,render),row(fmtDate(p.date,{day:'numeric',month:'long',year:'numeric'}),()=>push('addProg',p),{sub:METRICS.filter(([k])=>p[k]!=null).map(([k,n,u])=>`${n} ${withUnit(p[k],u)}`).join(' · '),hold:peek({body:()=>pieBody(p),title:fmtDate(p.date,{day:'numeric',month:'long',year:'numeric'}),sub:'Progresso',label:'Modifica',open:()=>push('addProg',p)})}))).join(''),'Rilevazioni')+'<p class="note">Tieni premuta una rilevazione per vedere il grafico a torta, scorrila verso sinistra per eliminarla.<\/p>':'<p class="note">Non hai ancora inserito misure.<\/p>')
 }
 // fette del corpo in % del peso: solo parti che non si sovrappongono (l'acqua sta già dentro le altre)
 function slices(p){
@@ -423,28 +425,29 @@ addProg(p){
  };
  return head(p?'Modifica progresso':'Nuovo progresso','Compila solo quello che hai misurato.')+
  list(`<label class="row"><span>Data<\/span><input type="date" id="pd" value="${p?p.date:isoOf(new Date())}"><\/label>`+METRICS.map(([k,n,u])=>`<label class="row"><span>${n}${u?` <small>${u}<\/small>`:''}<\/span><input id="p_${k}" inputmode="decimal" placeholder="—" value="${val(k)}" autocomplete="off"><\/label>`).join(''))+
- `<button class="primary" ${on(doSave)}>Salva<\/button>`+(p?list(act('Elimina rilevazione',()=>{if(confirm('Eliminare la rilevazione?')){db.prog=db.prog.filter(q=>q!==p);save();pop()}},'danger'),'Azioni'):'')
+ `<button class="primary" ${on(doSave)}>Salva<\/button>`+(p?list(act('Elimina rilevazione',()=>delProg(p,pop),'danger'),'Azioni'):'')
 }};
 
-// ---- scorrere una nota verso sinistra mostra Elimina; un tocco altrove la richiude
+// ---- scorrere una nota o una rilevazione verso sinistra mostra Elimina; un tocco altrove la richiude
 let sl=null;
 const slBase=w=>w.classList.contains('open')?-96:0;
 function slSet(w,o){w.classList.remove('drag');w.classList.toggle('open',o);w.querySelector('.row').style.transform=o?'translateX(-96px)':''}
 document.addEventListener('touchstart',e=>{
  if(sl){slSet(sl.w,sl.base<0);sl=null}
  const w=e.target.closest('.swipe'),o=document.querySelector('main .swipe.open');
- if(o&&!e.target.closest('.del')){if(o!==w)slSet(o,false);if(e.target.closest('main'))held=true}
+ if(o&&!e.target.closest('.del')){stopHold();if(o!==w)slSet(o,false);if(e.target.closest('main'))held=true}
  if(!w||busy||e.touches.length!==1||e.target.closest('.del'))return;
  const t=e.touches[0];sl={w,x:t.clientX,y:t.clientY,base:slBase(w),pos:slBase(w),last:t.clientX,v:0,on:false}
 },{passive:true});
 document.addEventListener('touchmove',e=>{
  const g=sl;if(!g)return;
+ if(document.getElementById('peek')){sl=null;return}
  const t=e.touches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;
  if(e.touches.length>1){slSet(g.w,g.base<0);sl=null;return}
  if(!g.on){
   if(Math.abs(dx)<8&&Math.abs(dy)<8)return;
   if(Math.abs(dx)<=Math.abs(dy)||(dx>0&&!g.base)){if(g.base)slSet(g.w,false);sl=null;return}
-  g.on=held=true;g.w.classList.add('drag')
+  stopHold();g.on=held=true;g.w.classList.add('drag')
  }
  if(e.cancelable)e.preventDefault();
  g.v=t.clientX-g.last;g.last=t.clientX;g.pos=Math.max(-116,Math.min(0,g.base+dx));
