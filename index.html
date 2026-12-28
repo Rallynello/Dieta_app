@@ -66,6 +66,9 @@ mark{background:#f2c94c66;color:inherit;border-radius:3px}
 .pf{display:flex;border-top:1px solid var(--line)}.pf button{flex:1;border:0;background:none;padding:15px;color:var(--ac)}.pf .go2{font-weight:700;border-left:1px solid var(--line)}
 body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input{-webkit-user-select:text!important;user-select:text!important}
+html:has(#peek),html:has(#peek) body{overflow:hidden}
+#peek{touch-action:none;overscroll-behavior:contain}
+#peek .pb{touch-action:pan-y;min-height:0}
 </style></head><body>
 <main id="m"></main>
 <nav id="n"></nav>
@@ -253,6 +256,15 @@ document.addEventListener('pointerdown',e=>{stopHold();held=false;const b=e.targ
 document.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-hx,e.clientY-hy)>10)stopHold()});
 for(const e of ['pointerup','pointercancel','scroll'])document.addEventListener(e,stopHold,{passive:true});
 document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-p],#peek'))e.preventDefault()});
+// con l'anteprima aperta la pagina sotto resta ferma: scorre solo il suo contenuto, se serve
+let py=0;
+document.addEventListener('touchstart',e=>py=e.touches[0].clientY,{passive:true,capture:true});
+document.addEventListener('touchmove',e=>{
+ if(!document.getElementById('peek'))return;
+ const b=e.target.closest('#peek .pb'),y=e.touches[0].clientY,down=y>py;py=y;
+ if(!b||b.scrollHeight<=b.clientHeight||(down?b.scrollTop<=0:b.scrollTop+b.clientHeight>=b.scrollHeight-1))e.preventDefault()
+},{passive:false});
+document.addEventListener('wheel',e=>{if(document.getElementById('peek')&&!e.target.closest('#peek .pb'))e.preventDefault()},{passive:false});
 document.addEventListener('selectstart',e=>{if(!e.target.closest('input'))e.preventDefault()});
 // il rilascio dopo la pressione lunga non deve aprire né chiudere nulla
 document.addEventListener('touchend',e=>{if(held){held=false;e.preventDefault()}},{passive:false});
