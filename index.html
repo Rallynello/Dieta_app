@@ -47,6 +47,23 @@ nav span{display:block;font-size:22px;filter:grayscale(1);opacity:.55}nav .on{co
 .days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:14px 0}.days button{border:0;border-radius:12px;background:var(--card);padding:11px 0;font-size:14px}.days .on{background:var(--ac);color:var(--on);font-weight:700}
 .meal{font-size:18px}.more{margin-top:12px}.more .meal{font-size:16px}
 html,body{touch-action:pan-x pan-y}button,summary,label{touch-action:manipulation}
+body{overflow-x:hidden}
+main.over{position:relative;z-index:2;background:var(--bg);min-height:100vh;box-shadow:-8px 0 24px #0003}
+.ghost{position:fixed;inset:0;overflow:hidden;background:var(--bg);padding:env(safe-area-inset-top) 16px 0;pointer-events:none;box-shadow:-8px 0 24px #0003}
+.ghost>div{max-width:600px;margin-inline:auto}
+nav{z-index:10}
+button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.season{margin-top:14px}.season>summary{font-weight:700;font-size:19px}
+details>summary i{width:9px;height:9px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s;flex:none}
+details[open]>summary i{transform:rotate(225deg) translate(-2px,-2px)}
+.season .meal-g>summary{padding-left:30px;color:var(--ac);font-weight:600}.season .meal-g>.go{padding-left:44px}
+.season .meal-g{border-top:1px solid var(--line);border-bottom:0}
+mark{background:#f2c94c66;color:inherit;border-radius:3px}
+#peek{position:fixed;inset:0;z-index:20;background:#0009;display:flex;align-items:center;justify-content:center;padding:24px 18px}
+#peek .box{width:100%;max-width:460px;max-height:100%;display:flex;flex-direction:column;background:var(--card);border-radius:22px;overflow:hidden}
+.ph{padding:14px 18px;color:#fff;background:linear-gradient(135deg,#9b2948,#4f0f23)}.ph small{font-size:12px;text-transform:uppercase;letter-spacing:.08em;opacity:.85}.ph h3{margin:0;font-size:24px}
+.pb{overflow:auto;overscroll-behavior:contain}.pb .meal{font-size:16px}
+.pf{display:flex;border-top:1px solid var(--line)}.pf button{flex:1;border:0;background:none;padding:15px;color:var(--ac)}.pf .go2{font-weight:700;border-left:1px solid var(--line)}
 </style></head><body>
 <main id="m"></main>
 <nav id="n"></nav>
@@ -108,8 +125,35 @@ let tab='oggi',acts=[],changes=[],q='',pickSeason=nowSeason,genSeason=nowSeason,
 // porta tra le salvate la settimana fatta nella versione a tre schede
 if(db.week){if(db.week.days.some(Boolean)&&!db.weeks.some(x=>JSON.stringify(x.days)===JSON.stringify(db.week.days))){db.weeks.forEach(x=>x.active=false);db.weeks.unshift({name:'La mia settimana',days:db.week.days,active:true})}delete db.week;save()}
 const page=()=>stacks[tab][stacks[tab].length-1];
-const push=(...p)=>{stacks[tab].push(p);render();scrollTo(0,0)};
-const pop=()=>{if(stacks[tab].length>1)stacks[tab].pop();render();scrollTo(0,0)};
+const main=()=>document.getElementById('m');
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const slide=(el,from,to,ms)=>el.animate([{transform:`translateX(${from}px)`},{transform:`translateX(${to}px)`}],{duration:calm?1:ms,easing:'cubic-bezier(.22,.8,.3,1)',fill:'forwards'});
+let busy=false;
+// copia ferma della pagina attuale, da far scorrere sopra o sotto quella nuova
+function ghost(){
+ const g=document.createElement('div');g.className='ghost';
+ g.innerHTML=`<div style="margin-top:${-scrollY}px">${main().innerHTML}<\/div>`;
+ g.querySelectorAll('[id],[data-a],[data-c],[data-p],[data-s]').forEach(e=>['id','data-a','data-c','data-p','data-s'].forEach(a=>e.removeAttribute(a)));
+ document.body.appendChild(g);return g
+}
+function push(...p){
+ closePeek();page().y=scrollY;const g=ghost();g.style.zIndex=0;
+ stacks[tab].push(p);render();scrollTo(0,0);
+ const m=main();m.classList.add('over');
+ const an=slide(m,innerWidth,0,300);slide(g,0,-innerWidth*.25,300);
+ an.onfinish=()=>{an.cancel();m.classList.remove('over');g.remove()}
+}
+// torna indietro; restituisce i comandi per seguire il dito
+function goingBack(){
+ const g=ghost(),gone=stacks[tab].pop();g.style.zIndex=2;render();scrollTo(0,page().y||0);
+ const m=main(),W=innerWidth;
+ const move=dx=>{g.style.transform=`translateX(${dx}px)`;m.style.transform=`translateX(${(dx-W)*.25}px)`};
+ const end=(ok,dx)=>{busy=true;
+  const a=slide(g,dx,ok?W:0,220),c=slide(m,(dx-W)*.25,ok?0:-W*.25,220);
+  a.onfinish=()=>{c.cancel();m.style.transform='';if(!ok){stacks[tab].push(gone);render();scrollTo(0,gone.y||0)}g.remove();busy=false}};
+ move(0);return{move,end}
+}
+function pop(){closePeek();if(busy||stacks[tab].length<2)return;goingBack().end(true,0)}
 const on=fn=>{acts.push(fn);return `data-a="${acts.length-1}"`};
 const onch=fn=>{changes.push(fn);return `data-c="${changes.length-1}"`};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)acts[b.dataset.a]()});
@@ -159,13 +203,57 @@ function share(l){
  if(navigator.share)navigator.share({text}).catch(()=>{});else navigator.clipboard.writeText(text).then(()=>alert('Lista copiata'))
 }
 const seasonSelect=(value,set,all)=>`<select ${onch(v=>{set(v);render()})}>${[...Object.keys(MENU),...(all?['TUTTE']:[])].map(s=>`<option value="${s}" ${s===value?'selected':''}>${SN[s]||'Tutte le stagioni'}<\/option>`).join('')}<\/select>`;
-function results(){
- const t=q.trim().toLowerCase();if(t.length<2)return'';
- const hits=[];
- for(const s in MENU)for(const w in MENU[s])G.forEach((g,i)=>{const h=Object.entries(MENU[s][w][g]||{}).filter(([,v])=>v.toLowerCase().includes(t));
-  if(h.length)hits.push(row(`${SN[s]} · sett. ${num(w)} · ${GN[i]}`,()=>push('planDay',s,w,i),{sub:h.map(([k])=>ML[k]).join(', ')}))});
- return hits.length?list(hits.join(''),hits.length+' giorni trovati'):'<p class="note">Nessun risultato.<\/p>'
+const shut=new Set(),opened=new Set();
+let peeks=[];
+const peek=d=>{peeks.push(d);return `data-p="${peeks.length-1}"`};
+function mark(text,t){
+ if(!t)return esc(text);
+ const low=text.toLowerCase();let out='',i=0,k;
+ while((k=low.indexOf(t,i))>=0){out+=esc(text.slice(i,k))+'<mark>'+esc(text.slice(k,k+t.length))+'<\/mark>';i=k+t.length}
+ return out+esc(text.slice(i))
 }
+const group=(key,title,n,body,cls,open)=>`<details class="${cls}" data-s="${key}" ${open?'open':''}><summary class="row"><span>${title}<\/span><em>${n}<\/em><i><\/i><\/summary>${body}<\/details>`;
+function results(){
+ const t=q.trim().toLowerCase();peeks=[];if(t.length<2)return'';
+ let tot=0,h='';
+ for(const s in MENU){
+  const byMeal={};let days=0;
+  for(const w in MENU[s])G.forEach((g,i)=>{
+   const h=Object.entries(MENU[s][w][g]||{}).filter(([,v])=>v.toLowerCase().includes(t));if(!h.length)return;days++;
+   for(const[k,v]of h){
+    const d=dayObj(s,w,i);
+    (byMeal[k]=byMeal[k]||[]).push(`<button class="row go" ${on(()=>push('planDay',s,w,i))} ${peek({d,s,w,i})}><span>Sett. ${num(w)} · ${GN[i]}<small>${mark(v,t)}<\/small><\/span><\/button>`)
+   }
+  });
+  if(!days)continue;tot+=days;
+  const inner=Object.keys(ML).filter(k=>byMeal[k]).map(k=>group(s+k,`${E[k]} ${ML[k]}`,byMeal[k].length,byMeal[k].join(''),'meal-g',opened.has(s+k))).join('');
+  h+=group(s,SN[s],days+(days>1?' giorni':' giorno'),inner,'list season',!shut.has(s))
+ }
+ return tot?h+'<p class="note">Tieni premuto un giorno per vedere l’anteprima.<\/p>':'<p class="note">Nessun risultato.<\/p>'
+}
+function watchGroups(){
+ document.querySelectorAll('details[data-s]').forEach(d=>d.ontoggle=()=>{const k=d.dataset.s,season=d.classList.contains('season');
+  if(season)d.open?shut.delete(k):shut.add(k);else d.open?opened.add(k):opened.delete(k)})
+}
+// ---- anteprima tenendo premuto un giorno
+function closePeek(){const p=document.getElementById('peek');if(p)p.remove()}
+function showPeek({d,s,w,i}){
+ closePeek();const t=q.trim().toLowerCase();
+ const p=document.createElement('div');p.id='peek';
+ p.innerHTML=`<div class="box"><div class="ph"><small>${SN[s]} · settimana ${num(w)}<\/small><h3>${GN[i]}<\/h3><\/div><div class="pb">${Object.entries(d.menu).map(([k,v])=>`<div class="row meal"><span><b>${E[k]||''} ${ML[k]||k}<\/b>${mark(v,t)}<\/span><\/div>`).join('')}<\/div><div class="pf"><button ${on(closePeek)}>Chiudi<\/button><button class="go2" ${on(()=>push('planDay',s,w,i))}>Apri il giorno<\/button><\/div><\/div>`;
+ p.onclick=e=>{if(e.target===p)closePeek()};
+ document.body.appendChild(p);
+ p.firstChild.animate([{transform:'scale(.9)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:calm?1:160,easing:'ease-out'})
+}
+let timer=0,held=false,hx=0,hy=0;
+const stopHold=()=>clearTimeout(timer);
+document.addEventListener('pointerdown',e=>{stopHold();held=false;const b=e.target.closest('[data-p]');if(!b)return;hx=e.clientX;hy=e.clientY;const d=peeks[b.dataset.p];timer=setTimeout(()=>{held=true;showPeek(d)},450)});
+document.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-hx,e.clientY-hy)>10)stopHold()});
+for(const e of ['pointerup','pointercancel','scroll'])document.addEventListener(e,stopHold,{passive:true});
+document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-p],#peek'))e.preventDefault()});
+// il rilascio dopo la pressione lunga non deve aprire né chiudere nulla
+document.addEventListener('touchend',e=>{if(held){held=false;e.preventDefault()}},{passive:false});
+document.addEventListener('click',e=>{if(held){held=false;e.stopPropagation();e.preventDefault()}},true);
 
 // ---- pagine
 const pages={
@@ -214,7 +302,7 @@ day(w,i){
  return head(GN[i],esc(d.from))+meals(d.menu)+list(act('Cambia il menu di questo giorno',()=>push('pick',w,i))+act('Lista della spesa di questo giorno',()=>makeList(`${w.name} - ${GN[i]}`,[d]))+act('Svuota il giorno',()=>{if(confirm('Svuotare '+GN[i]+'?')){w.days[i]=null;save();pop()}},'danger'),'Azioni')
 },
 pick(w,i){
- const set=d=>{w.days[i]=d;save();stacks[tab].pop();if(page()[0]==='day')stacks[tab].pop();render();scrollTo(0,0)};
+ const set=d=>{w.days[i]=d;save();stacks[tab].pop();if(page()[0]==='day')stacks[tab].pop();render();scrollTo(0,page().y||0)};
  return head('Scegli il menu',GN[i]+' · '+esc(w.name))+seasonSelect(pickSeason,v=>pickSeason=v)+Object.keys(MENU[pickSeason]).map(k=>list(planDays(pickSeason,k).map(d=>row(d.from.split(' · ').pop(),()=>set(d),{sub:preview(d),cls:''})).join(''),'Settimana '+num(k))).join('')
 },
 auto(){
@@ -238,18 +326,24 @@ function render(){
  acts=[];changes=[];
  const y=scrollY,[name,...args]=page();
  document.getElementById('m').innerHTML=pages[name](...args);
- document.getElementById('n').innerHTML=[['oggi','🏠','Oggi'],['menu','📖','Menu'],['settimane','📅','Settimane'],['spesa','🛒','Spesa']].map(([t,i,l])=>`<button class="${t===tab?'on':''}" ${on(()=>{if(tab===t)stacks[t].length=1;tab=t;render();scrollTo(0,0)})}><span>${i}<\/span>${l}<\/button>`).join('');
+ document.getElementById('n').innerHTML=[['oggi','🏠','Oggi'],['menu','📖','Menu'],['settimane','📅','Settimane'],['spesa','🛒','Spesa']].map(([t,i,l])=>`<button class="${t===tab?'on':''}" ${on(()=>{if(tab===t)stacks[t].length=1;closePeek();tab=t;render();scrollTo(0,0)})}><span>${i}<\/span>${l}<\/button>`).join('');
  document.querySelectorAll('details[data-cat]').forEach(d=>d.ontoggle=()=>d.open?openCat.add(d.dataset.cat):openCat.delete(d.dataset.cat));
  const more=document.querySelector('details.more');if(more)more.ontoggle=()=>openMore=more.open;
- const s=document.getElementById('q');if(s)s.oninput=()=>{q=s.value;document.getElementById('r').innerHTML=results()};
+ const s=document.getElementById('q');if(s)s.oninput=()=>{q=s.value;document.getElementById('r').innerHTML=results();watchGroups()};
+ watchGroups();
  scrollTo(0,y)
 }
 // niente zoom
 for(const e of ['gesturestart','gesturechange','dblclick'])document.addEventListener(e,x=>x.preventDefault(),{passive:false});
-// swipe da sinistra verso destra = indietro
-let sx=null,sy=0;
-document.addEventListener('touchstart',e=>{const t=e.touches[0];sx=e.touches.length===1&&t.clientX<60?t.clientX:null;sy=t.clientY},{passive:true});
-document.addEventListener('touchend',e=>{if(sx===null)return;const t=e.changedTouches[0],dx=t.clientX-sx;sx=null;if(dx>70&&Math.abs(t.clientY-sy)<dx*0.7&&stacks[tab].length>1)pop()},{passive:true});
+// swipe da sinistra verso destra = indietro, la pagina segue il dito
+let sw=null;
+document.addEventListener('touchstart',e=>{const t=e.touches[0];sw=!busy&&e.touches.length===1&&t.clientX<60&&stacks[tab].length>1&&!document.getElementById('peek')?{x:t.clientX,y:t.clientY,dx:0}:null},{passive:true});
+document.addEventListener('touchmove',e=>{if(!sw)return;const t=e.touches[0],dx=t.clientX-sw.x,dy=t.clientY-sw.y;
+ if(!sw.ctl){if(Math.abs(dx)<8&&Math.abs(dy)<8)return;if(dx<Math.abs(dy)){sw=null;return}stopHold();sw.ctl=goingBack()}
+ e.preventDefault();sw.v=t.clientX-(sw.last??t.clientX);sw.last=t.clientX;sw.dx=Math.max(0,dx);sw.ctl.move(sw.dx)},{passive:false});
+const swEnd=ok=>{if(sw&&sw.ctl)sw.ctl.end(ok&&(sw.dx>innerWidth*.35||sw.v>8&&sw.dx>40),sw.dx);sw=null};
+document.addEventListener('touchend',()=>swEnd(true));
+document.addEventListener('touchcancel',()=>swEnd(false));
 render();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
 </script>
